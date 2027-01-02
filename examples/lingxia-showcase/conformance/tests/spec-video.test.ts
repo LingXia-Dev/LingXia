@@ -59,8 +59,8 @@ test('kit video controls show the player full screen and Escape brings it back',
   await expect(layer).not.toBeAttached();
 });
 
-// A desktop window keeps the shape its user gave it; a phone turns to the picture.
-test('a landscape full-screen video turns the window and leaving gives it back', { app: CONFORMANCE_APP_ID, start: { page: 'spec-video', params: { media: 'packaged' } }, requires: { input: ['touch'] } }, async (t) => {
+// A desktop window keeps the shape its user gave it; a phone turns to the picture, a tablet stays as it is held.
+test('a landscape full-screen video turns a phone, not a tablet, and leaving gives the window back', { app: CONFORMANCE_APP_ID, start: { page: 'spec-video', params: { media: 'packaged' } }, requires: { input: ['touch'] } }, async (t) => {
   const view = t.app.view;
   const wide = async () => { const area = await view.viewport(); return area.width > area.height; };
   // Just after launch a window the sensor turned can still report its old shape: read it settled.
@@ -71,11 +71,15 @@ test('a landscape full-screen video turns the window and leaving gives it back',
     if (now === before) break;
     before = now;
   }
+  const display = await t.app.logic.eval(({ lx }) => lx.device.screen.get());
+  const phone = Math.min(display.width, display.height) < 600;
   await view.testId('lab-video-player-controls-play').click();
   await view.testId('lab-video-player-controls-fullscreen').click();
   const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
-  await expect.poll(wide, { timeout: 5_000 }).toBe(true);
+  // A turn comes a moment after the layer: a tablet's wrong one must have time to show.
+  if (!phone) await new Promise<void>(resolve => setTimeout(resolve, 1_500));
+  await expect.poll(wide, { timeout: 5_000 }).toBe(phone || before);
   await pressBar(view, 'lab-video-player', 'fullscreen');
   await expect(layer).not.toBeAttached();
   await expect.poll(wide, { timeout: 5_000 }).toBe(before);

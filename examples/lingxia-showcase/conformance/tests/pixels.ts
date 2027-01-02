@@ -58,9 +58,10 @@ export async function reveal(t: Fixture, locator: ReturnType<Fixture['app']['vie
     const margin = Math.min(8, room / 2 - 0.5);
     if (box.y >= viewport.top + margin && box.y + box.height <= viewport.top + viewport.height * within - margin) return;
     const wanted = box.y + box.height / 2 - (viewport.top + viewport.height * within / 2);
-    const dy = Math.sign(wanted) * Math.min(Math.abs(wanted), viewport.height / 3);
-    // Past the system's edge-swipe zone (16 dp on gesture-navigation phones), on a card's padding.
-    const x = viewport.left + 28, y = viewport.top + viewport.height / 2;
+    // Start past the cutout and any standing tab bar.
+    const area = (await t.app.metrics()).contentArea?.area ?? viewport;
+    const dy = Math.sign(wanted) * Math.min(Math.abs(wanted), viewport.height / 3, area.height / 2);
+    const x = area.left + 28, y = area.top + area.height / 2;
     await view.swipe({ from: [x, y + dy / 2], to: [x, y - dy / 2], durationMs: 600 });
     // A software renderer applies the scroll frames late: judge the next swipe from where it rests.
     let rest = box.y, still = 0;

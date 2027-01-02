@@ -1,13 +1,10 @@
 import { expect, test } from '@lingxia/test';
+import { harmonyDevice } from '@lingxia/test/showcase/helpers/harmony-device.js';
 import { decodePng } from './png.js';
+import { videoWindow } from './video-window';
 import { pressBar } from './press.js';
 
 type Fixture = Parameters<Parameters<typeof test>[2]>[0];
-
-const upright = async (view: { viewport(): Promise<{ width: number; height: number }> }) => {
-  const area = await view.viewport();
-  return area.height > area.width;
-};
 
 /** The full-screen picture's width over height: the longest lit run across the window's middle row
  * and column. The ground around it (black bars, the media canvas) stays dark; the controls over that
@@ -71,68 +68,83 @@ const expectFitted = async (t: Fixture, aspect: number) => {
   await t.waitFor(() => pictureAspect(t), { until: drawn => Math.abs(drawn / aspect - 1) <= 0.01, timeout: 90_000 });
 };
 
-// A phone turns for a wide full-screen picture; a tall one keeps it upright, and leaving changes nothing.
-test('a portrait full-screen video keeps the window upright', { start: { page: 'video' }, requires: { input: ['touch'] }, timeout: 150_000 }, async (t) => {
+async function checkPicture(t: Fixture, clip: 'video-portrait' | 'video-hero') {
   const view = t.app.view;
-  expect(await upright(view)).toBe(true);
-  await view.testId('video-portrait-controls-play').click();
-  await view.testId('video-portrait-controls-fullscreen').click();
-  const layer = view.testId('video-portrait-controls-fullscreen-view');
+  const window = await videoWindow(t);
+  const request = t.arg('harmonyDevice', { required: false }) ? harmonyDevice(t).requestedOrientation : undefined;
+  const initial = await request?.();
+  const button = view.testId(`${clip}-controls-fullscreen`);
+  if (clip === 'video-portrait') await view.testId('video-portrait-controls-play').click();
+  const aspect = await clipAspect(t, clip);
+  expect(aspect > 1).toBe(clip === 'video-hero');
+  // A wide inline picture can put its controls below the fold.
+  await button.scrollIntoView();
+  const video = view.testId(clip);
+  const { y } = await video.boundingBox();
+  await button.click();
+  const layer = view.testId(`${clip}-controls-fullscreen-view`);
   await expect(layer).toBeVisible();
+  const full = window.full(aspect > 1);
   // Give a wrong turn the time a right one takes.
-  await new Promise<void>(resolve => setTimeout(resolve, 1500));
-  expect(await upright(view)).toBe(true);
+  if (full === window.inline) await new Promise<void>(resolve => setTimeout(resolve, 1500));
+  await window.check(full);
+  if (request) {
+    const portrait = 1, landscape = 2;
+    await expect.poll(request).toBe(window.phone ? (aspect > 1 ? landscape : portrait) : initial);
+  }
   const area = await view.viewport();
   const box = await layer.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(area.width - 1);
   expect(box.height).toBeGreaterThanOrEqual(area.height - 1);
-  await expectFitted(t, await clipAspect(t, 'video-portrait'));
-  await expectGround(t);
-  await pressBar(view, 'video-portrait', 'fullscreen');
-  await expect(layer).not.toBeAttached();
-  await new Promise<void>(resolve => setTimeout(resolve, 1000));
-  expect(await upright(view)).toBe(true);
-});
-
-test('a wide full-screen video turns the window and is drawn at its own aspect', { start: { page: 'video' }, requires: { input: ['touch'] }, timeout: 150_000 }, async (t) => {
-  const view = t.app.view;
-  expect(await upright(view)).toBe(true);
-  const aspect = await clipAspect(t, 'video-hero');
-  const hero = view.testId('video-hero');
-  const { y } = await hero.boundingBox();
-  await view.testId('video-hero-controls-fullscreen').click();
-  const layer = view.testId('video-hero-controls-fullscreen-view');
-  await expect(layer).toBeVisible();
-  await t.waitFor(() => upright(view), { until: tall => !tall });
   await expectFitted(t, aspect);
   await expectGround(t);
-  await pressBar(view, 'video-hero', 'fullscreen');
+  await window.check(full);
+  await pressBar(view, clip, 'fullscreen');
   await expect(layer).not.toBeAttached();
-  await t.waitFor(() => upright(view), { until: tall => tall });
-  // The page under the full screen comes back where it was.
-  await t.waitFor(async () => (await hero.boundingBox()).y, { until: at => Math.abs(at - y) < 1 });
+  if (full === window.inline) await new Promise<void>(resolve => setTimeout(resolve, 1000));
+  await window.check(window.inline);
+  if (request) await expect.poll(request).toBe(initial);
+  await t.waitFor(async () => (await video.boundingBox()).y, { until: at => Math.abs(at - y) < 1 });
+}
+
+test('a portrait full-screen video fits the window and turns only a phone', { start: { page: 'video' }, requires: { input: ['touch'] }, timeout: 150_000 }, async (t) => {
+  await checkPicture(t, 'video-portrait');
+});
+
+test('a wide full-screen video fits the window and turns only a phone', { start: { page: 'video' }, requires: { input: ['touch'] }, timeout: 150_000 }, async (t) => {
+  await checkPicture(t, 'video-hero');
 });
 
 // Full screen is the whole window: the host's nav bar and the system bars give way, and come back after.
 test('a full-screen video takes the whole window and gives it back on leaving', { start: { page: 'video' }, requires: { input: ['touch'] } }, async (t) => {
   const view = t.app.view;
+  const window = await videoWindow(t);
   const page = view.testId('video-page');
   const nav = () => t.app.chrome.elements({ scope: 'navigationBar' });
   const top = async () => [Number(await page.getAttribute('data-inset-top')), Number(await page.getAttribute('data-safe-top'))];
   const [inset, safe] = await top();
+  const before = (await t.app.metrics()).contentArea?.area;
+  const viewport = await view.viewport();
+  const side = before ? Math.max(before.left, viewport.width - before.left - before.width) : 0;
+  const safeLimit = window.inline !== window.full(false) ? Math.max(safe, side) : safe;
   expect((await nav()).length, 'the nav bar shows inline').toBeGreaterThan(0);
   expect(inset, 'the nav bar and status bar sit over the page top').toBeGreaterThan(safe);
   await view.testId('video-portrait-controls-play').click();
   await view.testId('video-portrait-controls-fullscreen').click();
   const layer = view.testId('video-portrait-controls-fullscreen-view');
   await expect(layer).toBeVisible();
+  await window.check(window.full(false));
   await t.waitFor(nav, { until: items => items.length === 0 });
-  // No bar is left over the top. The status bar hides too, though a notch keeps its safe area.
-  await t.waitFor(top, { until: ([i, s]) => i === s && s <= safe });
-  const area = await t.app.chrome.viewport();
-  const box = await layer.boundingBox();
-  expect(box.height).toBeGreaterThanOrEqual(area.height - 1);
+  // Only a cutout remains. A turn can bring one from the side to the top.
+  await t.waitFor(top, { until: ([i, s]) => i === s && s <= safeLimit });
+  await t.waitFor(async () => {
+    const area = await t.app.chrome.viewport();
+    const box = await layer.boundingBox();
+    return box.width >= area.width - 1 && box.height >= area.height - 1;
+  }, { until: covers => covers });
   await pressBar(view, 'video-portrait', 'fullscreen');
   await expect(layer).not.toBeAttached();
+  await window.check(window.inline);
   await t.waitFor(nav, { until: items => items.length > 0 });
   await t.waitFor(top, { until: ([i, s]) => i === inset && s === safe });
 });
@@ -201,16 +213,22 @@ test('the window shows the page through full screen and back, light and dark', {
     // The page goes while the scheme is still changing over it.
     if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look as 'light' | 'dark'), look);
     await t.app.nav.reset({ page: 'video' });
+    const window = await videoWindow(t);
+    // Hold the moving stripe still between the page and window captures.
+    const state = view.testId('video-hero-state');
+    await expect(state).toHaveAttribute('data-state', 'playing');
+    await view.testId('video-hero-controls-play').click();
+    await expect(state).toHaveAttribute('data-state', 'paused');
     await expectWindowShowsPage(t, `${look}-page`);
     for (const clip of ['video-portrait', 'video-hero']) {
       await view.testId(`${clip}-controls-fullscreen`).click();
       const layer = view.testId(`${clip}-controls-fullscreen-view`);
       await expect(layer).toBeVisible();
-      if (clip === 'video-hero') await t.waitFor(() => upright(view), { until: tall => !tall });
+      await window.check(window.full(clip === 'video-hero'));
       await expectWindowShowsPage(t, `${look}-${clip}-full`);
       await pressBar(view, clip, 'fullscreen');
       await expect(layer).not.toBeAttached();
-      await t.waitFor(() => upright(view), { until: tall => tall });
+      await window.check(window.inline);
       await expectWindowShowsPage(t, `${look}-${clip}-back`);
     }
   }

@@ -2,6 +2,7 @@ import { expect, test } from '@lingxia/test';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { harmonyDevice } from '@lingxia/test/showcase/helpers/harmony-device.js';
 import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
+import { surface, tabCells } from './harmony-screen';
 
 test('tapping the Harmony tab labels changes the visible page, selected tab and native title bar', {
   id: 'HARMONY-TAB-GESTURE-001', app: SHOWCASE_APP_ID, start: { page: 'home' },
@@ -31,16 +32,13 @@ test('tapping the Harmony tab labels changes the visible page, selected tab and 
     expect(info.tabBar?.effectiveVisible).toBe(true);
     expect(info.tabBar?.presentation).toBe('immersive');
 
-    // The title and the tab can have identical text. The system tree puts the
-    // title in a full-width row above the page and the tabs along its foot.
-    const nodes = await device.nodes();
-    const surface = nodes.find(n => n.type === 'XComponent');
-    if (!surface) throw new Error('missing GPU page surface');
-    const [left, top, right, bottom] = surface.bounds;
+    // The title can repeat a tab label. Only the title sits in the full-width header, below the
+    // system's own status row.
+    const { layout: nodes, bounds, left, top, width, scale } = await surface(t);
+    const bottom = bounds[3];
     const middle = (top + bottom) / 2;
-    const labels = nodes.filter(n => n.type === 'Text' && n.bounds[1] > middle);
-    const rows = nodes.filter(n => n.type === 'Row' && n.bounds[1] >= top &&
-      n.bounds[3] < middle && n.bounds[0] <= left && n.bounds[2] >= right);
+    const rows = nodes.filter(n => n.type === 'Row' && !n.id.startsWith('StatusBar') && n.bounds[1] >= Math.floor(top) &&
+      n.bounds[3] < middle && n.bounds[0] <= left && n.bounds[2] >= left + width);
     expect(rows.length).toBe(page === 'api' ? 1 : 0);
     const title = rows.length ? nodes.find(n => n.type === 'Text' && n.text === api.label &&
       n.bounds[1] >= rows[0].bounds[1] && n.bounds[3] <= rows[0].bounds[3]) : undefined;
@@ -51,13 +49,25 @@ test('tapping the Harmony tab labels changes the visible page, selected tab and 
       const box = await root.boundingBox();
       expect(Math.abs(scroll.y + scroll.height - box.y - box.height)).toBeLessThanOrEqual(1);
     }
-    const tabs = [home, api].map(item => {
-      const matches = labels.filter(n => n.text === item.label);
-      expect(matches.length).toBe(1);
-      expect(matches[0].bounds[3]).toBeLessThanOrEqual(bottom);
-      return matches[0];
+    // ArkUI can expose both the text and a group speaking for the icon and label.
+    // Match one host cell on either edge, then tap its system layout node.
+    const cells = await tabCells(t);
+    const tabs = [home, api].map(({ label }) => {
+      const matches = cells.filter(cell => cell.label === label);
+      expect(matches.length, label).toBe(1);
+      const [x, y, w, h] = matches[0].bounds;
+      const node = nodes.find(n => {
+        if (n.text !== label && n.description !== label) return false;
+        const [l, u, r, b] = n.bounds;
+        const cx = ((l + r) / 2 - left) / scale;
+        const cy = ((u + b) / 2 - top) / scale;
+        return r > l && b > u && cx >= x && cx < x + w && cy >= y && cy < y + h;
+      });
+      if (!node) throw new Error(`missing system label for tab ${label}`);
+      expect(node.bounds[3]).toBeLessThanOrEqual(bottom);
+      return node;
     });
-    states.push({ page, selected: info.tabBar?.selectedIndex, tabs, title, surface: surface.bounds });
+    states.push({ page, selected: info.tabBar?.selectedIndex, tabs, title, surface: bounds });
     if (!next) break;
     const [x1, y1, x2, y2] = tabs[next === 'home' ? 0 : 1].bounds;
     await t.step('chrome.tap ' + next, () => device.click(Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)));
