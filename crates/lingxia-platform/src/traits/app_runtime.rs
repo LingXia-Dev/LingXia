@@ -77,6 +77,8 @@ pub struct LocalNotificationShow {
     pub silent: bool,
     /// Post an immediate notification even while the product is frontmost.
     pub post_when_frontmost: bool,
+    /// `false`: answer [`LocalNotificationStatus::Unasked`] rather than prompt for the permission.
+    pub may_prompt: bool,
 }
 
 /// One button on a desktop banner.
@@ -231,6 +233,8 @@ pub enum LocalNotificationStatus {
     Scheduled,
     /// Immediate show while the product is frontmost: nothing was posted.
     Suppressed,
+    /// Posting takes a permission prompt the request does not allow: nothing was posted.
+    Unasked,
 }
 
 impl LocalNotificationStatus {
@@ -239,6 +243,7 @@ impl LocalNotificationStatus {
             Self::Posted => "posted",
             Self::Scheduled => "scheduled",
             Self::Suppressed => "suppressed",
+            Self::Unasked => "unasked",
         }
     }
 
@@ -248,6 +253,7 @@ impl LocalNotificationStatus {
             "posted" => Some(Self::Posted),
             "scheduled" => Some(Self::Scheduled),
             "suppressed" => Some(Self::Suppressed),
+            "unasked" => Some(Self::Unasked),
             _ => None,
         }
     }

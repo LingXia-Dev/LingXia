@@ -979,7 +979,7 @@ fn android_notification_show(
             class,
             jni_str!("show"),
             jni_sig!(
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JZZ)Ljava/lang/String;"
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JZZZ)Ljava/lang/String;"
             ),
             &[
                 JValue::Object(&id),
@@ -989,6 +989,7 @@ fn android_notification_show(
                 JValue::Long(request.deliver_at_ms.unwrap_or(0) as i64),
                 JValue::Bool(request.silent),
                 JValue::Bool(request.post_when_frontmost),
+                JValue::Bool(request.may_prompt),
             ],
         )?;
         let status = jstring_from_result(env, result)?;

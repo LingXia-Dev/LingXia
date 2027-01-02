@@ -377,7 +377,7 @@ rong::js_api! {
      * ```ts
      * await lx.host.notification.show({ title: 'Upload finished', target: { page: 'files' } });
      * ```
-     * @throws {E_PERMISSION_DENIED} A guest lxapp's `target` names anything but itself.
+     * @throws {E_PERMISSION_DENIED} A guest lxapp's `target` names anything but itself, or its post would prompt for the permission while it is off screen or a second time this launch.
      */
     show(options: NotificationOptions): Promise<NotificationResult>;
     /**

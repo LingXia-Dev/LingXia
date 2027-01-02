@@ -508,6 +508,29 @@ async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() 
 }
 
 #[tokio::test]
+async fn an_lxapp_is_on_screen_as_it_opens_and_until_it_leaves() {
+    use AppServiceEventReason::*;
+    let f = Fixture::new();
+    f.old.set_status(LxAppSessionStatus::Opened);
+    assert!(!f.old.is_on_screen(), "open nowhere");
+    f.old.state.lock().unwrap().open_region = Some(LxAppOpenRegion::Main);
+    assert!(f.old.is_on_screen(), "still opening");
+    for (event, reason, seen) in [
+        (AppServiceEvent::OnShow, Open, true),
+        (AppServiceEvent::OnHide, Background, false),
+        (AppServiceEvent::OnShow, Foreground, true),
+        (AppServiceEvent::OnHide, SwitchAway, false),
+    ] {
+        f.old
+            .appservice_notify(event, Some(reason.to_args()))
+            .unwrap();
+        assert_eq!(f.old.is_on_screen(), seen, "{reason:?}");
+    }
+    f.old.end_shows();
+    assert!(f.old.is_on_screen(), "the next open starts over");
+}
+
+#[tokio::test]
 async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
     use AppServiceEventReason::*;
     const ROUNDS: usize = 5_000;

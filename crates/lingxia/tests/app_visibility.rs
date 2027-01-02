@@ -328,8 +328,13 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     opens(LATE, "");
     asks_again(LATE);
     hears(LATE, &NOTHING).await;
+    assert!(!app(LATE).is_on_screen(), "opened in a window nobody sees");
     app(HOME).host_window_seen(true);
     hears(LATE, &["show open"]).await;
+    assert!(app(LATE).is_on_screen());
+    lxapp::set_app_in_front(false);
+    assert!(!app(LATE).is_on_screen(), "the host app is in the back");
+    lxapp::set_app_in_front(true);
     presses_row(HOME);
     app(HOME).host_window_seen(false);
     heard(HOME).await;
@@ -547,9 +552,11 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
         app(named).host_window_seen(false);
         hears(HOME, &["hide background"]).await;
         hears(OTHER, &["hide background"]).await;
+        assert!(!app(HOME).is_on_screen() && !app(OTHER).is_on_screen());
         app(named).host_window_seen(true);
         hears(HOME, &["show foreground"]).await;
         hears(OTHER, &["show foreground"]).await;
+        assert!(app(HOME).is_on_screen() && app(OTHER).is_on_screen());
     }
     app(OTHER).move_to_region(main, None).unwrap();
     follows_its_row(OTHER).await;

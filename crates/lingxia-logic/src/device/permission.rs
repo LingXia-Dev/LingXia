@@ -1,13 +1,11 @@
 //! `lx.device.permission`: read a permission, ask for it, open where the person changes it.
 
+use super::guest_prompt;
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
 use lingxia_error::Error;
 use lingxia_platform::traits::permissions::{PermissionKind, PermissionState, Permissions};
-use lxapp::LxApp;
 use rong::{HostError, JSContext, JSObject, JSResult};
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
 
 const NAMES: [&str; 5] = [
     "location",
@@ -64,41 +62,6 @@ fn require_feature(ctx: &JSContext, member: &str, name: &str) -> JSResult<()> {
     .into())
 }
 
-/// One OS prompt per `(guest, launch, permission)`, and only while that guest is open.
-mod guest_prompt {
-    use super::*;
-
-    fn prompted() -> &'static Mutex<HashSet<(String, u64, String)>> {
-        static PROMPTED: std::sync::OnceLock<Mutex<HashSet<(String, u64, String)>>> =
-            std::sync::OnceLock::new();
-        PROMPTED.get_or_init(|| Mutex::new(HashSet::new()))
-    }
-
-    pub(super) fn claim(app: &Arc<LxApp>, route: &str, name: &str) -> JSResult<()> {
-        if lxapp::open_region(&app.appid).is_none() {
-            return Err(HostError::new(
-                rong::error::E_PERMISSION_DENIED,
-                format!(
-                    "{route}('{name}'): a guest lxapp may ask for permission only while it is open"
-                ),
-            )
-            .into());
-        }
-        let first = prompted()
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert((app.appid.clone(), app.session_id(), name.to_string()));
-        if !first {
-            return Err(HostError::new(
-                rong::error::E_PERMISSION_DENIED,
-                format!("{route}('{name}'): this lxapp already asked for '{name}' permission in this launch"),
-            )
-            .into());
-        }
-        Ok(())
-    }
-}
-
 /// Read a permission's state without prompting, to decide before showing a
 /// button that would prompt.
 ///
@@ -152,7 +115,12 @@ async fn request_permission(ctx: JSContext, name: String) -> JSResult<String> {
                 if current != PermissionState::NotAsked {
                     return Ok(current.as_str().to_string());
                 }
-                guest_prompt::claim(&app, "lx.device.permission.request", other)?;
+                guest_prompt::claim(
+                    &app,
+                    "lx.device.permission.request",
+                    other,
+                    app.is_on_screen(),
+                )?;
             }
             let state = unanswered_is_default(runtime.request_permission(kind(other)).await)
                 .map_err(js_error)?;

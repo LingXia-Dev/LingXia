@@ -5069,6 +5069,20 @@ impl LxApp {
         self.shown.load(Ordering::SeqCst)
     }
 
+    /// Whether the person can see who asks: the host app is in front and this lxapp is open in it,
+    /// neither left nor in a window nobody sees. One just opening counts.
+    pub fn is_on_screen(&self) -> bool {
+        let region = self.current_open_region();
+        let unseen = if region == Some(LxAppOpenRegion::Aside) {
+            // A main docked as an aside hears no show of its own.
+            self.is_in_unseen_window()
+        } else {
+            let left = self.open_shown.load(Ordering::SeqCst) && !self.is_shown();
+            left || self.enters_unseen()
+        };
+        is_app_in_front() && (region.is_some() || self.is_desktop_main()) && !unseen
+    }
+
     pub(crate) fn mark_hidden(&self) {
         if self.shown.swap(false, Ordering::SeqCst)
             && let Ok(mut since) = self.hidden_since.lock()
@@ -6817,6 +6831,17 @@ impl From<lingxia_platform::traits::app_runtime::LxAppOpenMode> for LxAppOpenReg
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet => Self::Sheet,
         }
     }
+}
+
+static IN_FRONT: AtomicBool = AtomicBool::new(true);
+
+/// The host app came to the front or left it. Desktop hosts report neither and count as in front.
+pub fn set_app_in_front(in_front: bool) {
+    IN_FRONT.store(in_front, Ordering::Relaxed);
+}
+
+pub(crate) fn is_app_in_front() -> bool {
+    IN_FRONT.load(Ordering::Relaxed)
 }
 
 /// `None` means the app owns no live shell presentation. Region ownership is

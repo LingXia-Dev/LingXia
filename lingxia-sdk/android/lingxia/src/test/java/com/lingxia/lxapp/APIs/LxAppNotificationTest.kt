@@ -59,7 +59,7 @@ class LxAppNotificationTest {
     }
 
     private fun schedule(id: String, at: Long = due, token: String = id) {
-        assertEquals("scheduled", LxAppNotification.show(id, "Title $id", "Body $id", token, at, true, false))
+        assertEquals("scheduled", LxAppNotification.show(id, "Title $id", "Body $id", token, at, true, false, true))
     }
 
     @Suppress("DEPRECATION")

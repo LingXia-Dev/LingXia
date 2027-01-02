@@ -236,6 +236,7 @@ mod bridge {
             deliver_at_ms: i64,
             silent: bool,
             post_when_frontmost: bool,
+            may_prompt: bool,
         ) -> String;
 
         #[swift_bridge(swift_name = "LxApp.notificationCancel")]

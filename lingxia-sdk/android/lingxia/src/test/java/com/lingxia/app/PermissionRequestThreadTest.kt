@@ -46,7 +46,8 @@ class PermissionRequestThreadTest {
     private fun inBackground(value: Boolean) =
         ReflectionHelpers.setStaticField(Lingxia::class.java, "inBackground", value)
 
-    private fun show(): String = LxAppNotification.show("id", "Title", "Body", "token", 0, true, true)
+    private fun show(mayPrompt: Boolean = true): String =
+        LxAppNotification.show("id", "Title", "Body", "token", 0, true, true, mayPrompt)
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -129,6 +130,14 @@ class PermissionRequestThreadTest {
         assertEquals("default", Request { LxAppNotification.requestPermission() }.answer())
         assertEquals("", Request { show() }.answer())
         assertNull(shadowOf(activity).lastRequestedPermission)
+    }
+
+    @Test
+    fun aPostThatMayNotPromptAsksNobody() {
+        assertEquals("unasked", Request { show(mayPrompt = false) }.answer())
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals("posted", Request { show(mayPrompt = false) }.answer())
     }
 
     @Test

@@ -149,7 +149,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
         return result.value
     }
 
-    /// `posted` / `scheduled` / `suppressed`. Empty on failure.
+    /// `posted` / `scheduled` / `suppressed` / `unasked`. Empty on failure.
     static func show(
         id: String,
         title: String,
@@ -157,7 +157,8 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
         activationToken: String,
         deliverAtMs: Int64,
         silent: Bool,
-        postWhenFrontmost: Bool = false
+        postWhenFrontmost: Bool,
+        mayPrompt: Bool
     ) -> String {
         var trigger: UNNotificationTrigger?
         if deliverAtMs > 0 {
@@ -175,6 +176,9 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
             return "suppressed"
         }
 
+        if !mayPrompt && permission() == "default" {
+            return "unasked"
+        }
         let permission = requestPermission()
         guard permission == "granted" else {
             if permission == "default" {

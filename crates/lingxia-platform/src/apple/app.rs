@@ -250,6 +250,7 @@ impl NativeHost for Platform {
                 request.deliver_at_ms.map(|ms| ms as i64).unwrap_or(-1),
                 request.silent,
                 request.post_when_frontmost,
+                request.may_prompt,
             ))?;
             crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
                 .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))

@@ -198,7 +198,7 @@ internal object LxAppNotification {
         }.isSuccess
     }
 
-    /** `posted` / `scheduled` / `suppressed`; empty on failure. */
+    /** `posted` / `scheduled` / `suppressed` / `unasked`; empty on failure. */
     @JvmStatic
     fun show(
         id: String,
@@ -207,7 +207,8 @@ internal object LxAppNotification {
         activationToken: String,
         deliverAtMs: Long,
         silent: Boolean,
-        postWhenFrontmost: Boolean
+        postWhenFrontmost: Boolean,
+        mayPrompt: Boolean
     ): String {
         val context = appContext()
         if (context == null) {
@@ -219,7 +220,9 @@ internal object LxAppNotification {
             // Still an upsert: whatever the id held must not outlive this call.
             return if (cancel(id)) "suppressed" else ""
         }
-        val permission = permission().let { if (it == "default") requestPermission() else it }
+        val current = permission()
+        if (!mayPrompt && current == "default") return "unasked"
+        val permission = if (current == "default") requestPermission() else current
         if (permission != "granted") {
             lastError = if (permission == "default") {
                 "the notification permission prompt was not answered"

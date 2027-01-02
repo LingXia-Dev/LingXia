@@ -3842,6 +3842,16 @@ impl LxApp {
                 .out_of_sight
     }
 
+    /// Nobody sees what the desktop window shows beside its main.
+    pub(crate) fn is_in_unseen_window(&self) -> bool {
+        self.has_desktop_window()
+            && window_controller(PRIMARY_WINDOW, &self.platform)
+                .front
+                .lock()
+                .unwrap()
+                .hides(Some(&self.appid))
+    }
+
     pub fn surface_switcher_snapshot(&self) -> lingxia_surface::SurfaceSwitcherSnapshot {
         window_controller(PRIMARY_WINDOW, &self.platform).switcher_snapshot()
     }

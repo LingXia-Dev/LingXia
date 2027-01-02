@@ -877,7 +877,8 @@ extension LxApp {
         activation_token: RustStr,
         deliver_at_ms: Int64,
         silent: Bool,
-        post_when_frontmost: Bool
+        post_when_frontmost: Bool,
+        may_prompt: Bool
     ) -> String {
         MacLocalNotification.show(
             id: id.toString(),
@@ -886,7 +887,8 @@ extension LxApp {
             activationToken: activation_token.toString(),
             deliverAtMs: deliver_at_ms,
             silent: silent,
-            postWhenFrontmost: post_when_frontmost
+            postWhenFrontmost: post_when_frontmost,
+            mayPrompt: may_prompt
         )
     }
 

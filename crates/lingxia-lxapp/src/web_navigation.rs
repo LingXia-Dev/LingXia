@@ -205,7 +205,7 @@ impl LeaveGate {
 
     /// Has the system view `address` for `app`, if it may leave now.
     pub(crate) fn leave(&self, app: &LxApp, on_screen: bool, address: String) {
-        if let Err(reason) = self.admits(on_screen, IN_FRONT.load(Ordering::Relaxed)) {
+        if let Err(reason) = self.admits(on_screen, crate::lxapp::is_app_in_front()) {
             crate::info!(
                 "dropped a link to another app ({}): {reason}",
                 scheme_only(&address)
@@ -223,13 +223,6 @@ impl LeaveGate {
             },
         );
     }
-}
-
-static IN_FRONT: AtomicBool = AtomicBool::new(true);
-
-/// The host app came to the front or left it. Desktop hosts report neither and count as in front.
-pub fn set_app_in_front(in_front: bool) {
-    IN_FRONT.store(in_front, Ordering::Relaxed);
 }
 
 /// The web document of a URL surface.
