@@ -28,7 +28,7 @@ const profiles = {
   resume: ['PERF-TOAST-001'],
   pressure: ['PERF-TOAST-001'],
   smoke,
-  native: [...gestures, 'IME-HARMONY-001', 'KEY-HARMONY-001', 'KEY-HARMONY-002',
+  native: [...gestures, 'HARMONY-PULL-FLOOR-001', 'IME-HARMONY-001', 'KEY-HARMONY-001', 'KEY-HARMONY-002',
     'FOCUS-HARMONY-001', 'FOCUS-HARMONY-002', 'SELECT-HARMONY-001', 'PRESS-HARMONY-001',
     'A11Y-HARMONY-001', 'SURFACE-FLOAT-HARMONY-001', 'HARMONY-GUEST-RESET-001'],
   logic: [...groups.storage.ids, ...groups.runtime.ids, 'LOGIC-GUEST-CONTROL'],

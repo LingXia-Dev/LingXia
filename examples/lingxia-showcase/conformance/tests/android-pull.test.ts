@@ -1,3 +1,5 @@
+import { CONFORMANCE_APP_ID } from './conformance';
+import { pullShowsFloor } from './refresh-floor';
 import { refreshStrip } from './refresh-strip';
 import { expect, test } from '@lingxia/test';
 import type { PageDefinition } from '@lingxia/logic/page';
@@ -34,4 +36,20 @@ test('pull down from the screen to refresh, then refresh again', {
     await strip.restored();
     expect((await page.data()).refreshCount).toBe(before + 1);
   }
+});
+
+test('a pulled page without a navigation bar shows its floor up to the top of the screen', {
+  id: 'ANDROID-PULL-FLOOR-001', app: CONFORMANCE_APP_ID,
+  covers: ['page:pullToRefresh', 'page:navigationBar=none'],
+  requires: { args: ['androidDevice'] },
+  reason: 'requires the Android OS input fixture',
+  start: { page: 'spec-pull' }, timeout: 150_000,
+}, async (t) => {
+  const device = androidDevice(t);
+  const { width, height } = await device.size();
+  await pullShowsFloor(t, {
+    screen: device, width,
+    swipe: () => device.swipe({ x1: Math.round(width / 2), x2: Math.round(width / 2),
+      y1: Math.round(height * .22), y2: Math.round(height * .75), duration: 650 }),
+  });
 });
