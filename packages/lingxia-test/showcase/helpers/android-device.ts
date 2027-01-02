@@ -60,8 +60,14 @@ export function androidDevice(t: Fixture) {
     keyboardIsUp: async () => (await request<{ isUp: boolean }>('keyboard')).isUp,
     swipe: (input: { x1: number; y1: number; x2: number; y2: number; duration: number }) => request('swipe', input),
     /** Colours of the composited screen (every window and surface) at screen pixels, as `[r, g, b]`. */
-    pixels: async (points: readonly (readonly [number, number])[]) =>
-      (await request<{ pixels: [number, number, number][] }>('pixels', { points })).pixels,
+    pixels: async (points: readonly (readonly [number, number])[]) => {
+      // The fixture reads 32 points a picture at most.
+      const pixels: [number, number, number][] = [];
+      for (let at = 0; at < points.length; at += 32) {
+        pixels.push(...(await request<{ pixels: [number, number, number][] }>('pixels', { points: points.slice(at, at + 32) })).pixels);
+      }
+      return pixels;
+    },
     async tapText(text: string | readonly string[], className?: string) {
       const labels = typeof text === 'string' ? [text] : text;
       const matchesControl = (item: AndroidNode) => labels.includes(item.text) && (!className || item.className === className);

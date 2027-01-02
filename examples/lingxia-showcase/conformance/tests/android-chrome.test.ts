@@ -20,9 +20,8 @@ async function bars(t: Fixture, device: ReturnType<typeof androidDevice>) {
     return node;
   };
   const title = one('nav title', layout.filter(node => node.text === shown), (a, b) => a.bounds[1] - b.bounds[1]);
-  // This page's tab label, or the tab item just before it when the label reports no size.
-  const tab = one('tab mark', layout.flatMap((node, i) =>
-    !['View Lab', '实验室'].includes(node.text) ? [] : area(node) > 0 ? [node] : layout.slice(Math.max(0, i - 1), i)), (a, b) => b.bounds[1] - a.bounds[1]);
+  // A tab item speaks for its icon and label, which the layout therefore leaves out.
+  const tab = one('tab mark', layout.filter(node => ['View Lab', '实验室'].includes(node.description)), (a, b) => b.bounds[1] - a.bounds[1]);
   const width = Math.max(...layout.map(node => node.bounds[2]));
   // The GPU view reports itself as a plain View; it spans the window under the bars.
   const surface = one('GPU page view', layout.filter(node => node.className === 'android.view.View' || node.className?.endsWith('GpuView')), (a, b) => area(b) - area(a));
@@ -95,21 +94,26 @@ test('a page dialog dims the nav and tab bars as it dims the page on Android', {
   const [left, , right] = surface.bounds;
   const across = (f: number) => Math.round(left + (right - left) * f);
   const nav: [number, number] = [across(0.1), centre(title)[1]];
-  const bar: [number, number] = [across(0.02), centre(tab)[1]];
+  // Inside the tab's own item: a bar that floats does not reach the screen's edge.
+  const bar: [number, number] = [Math.round(tab.bounds[0] + (tab.bounds[2] - tab.bounds[0]) * 0.1), centre(tab)[1]];
   const page: [number, number] = [across(0.9), Math.round(centre(title)[1] + (centre(tab)[1] - centre(title)[1]) * 0.8)];
-  // A glyph pixel of each label: the point on its centre row farthest from its bar's background.
-  const row = ({ bounds: [l, , r] }: AndroidNode, y: number) =>
-    Array.from({ length: 16 }, (_, i) => [Math.round(l + (r - l) * (i + 0.5) / 16), y] as [number, number]);
-  const glyph = async (node: AndroidNode, background: number[]) => {
-    const points = row(node, centre(node)[1]);
+  // A glyph pixel of each label: the point on its rows farthest from its bar's background. The
+  // rows are dp below the centre: a tab's label lies under its icon.
+  const dp = (right - left) / (await view.viewport()).width;
+  const glyph = async (node: AndroidNode, rows: number[], background: number[]) => {
+    const [l, , r] = node.bounds;
+    const points = rows.flatMap(row => Array.from({ length: 24 }, (_, i) =>
+      [Math.round(l + (r - l) * (0.2 + 0.6 * (i + 0.5) / 24)), Math.round(centre(node)[1] + row * dp)] as [number, number]));
     const colours = await device.pixels(points);
     const distance = colours.map(rgb => Math.abs(sum(rgb) - sum(background)));
     return points[distance.indexOf(Math.max(...distance))];
   };
   const before = await device.pixels([nav, bar, page]);
   for (const rgb of before) expect(sum(rgb), `lit before the dialog: ${rgb}`).toBeGreaterThan(150);
-  const text = [await glyph(title, before[0]), await glyph(tab, before[1])];
+  const text = [await glyph(title, [-2, 0, 2], before[0]), await glyph(tab, [10, 12, 14, 16], before[1])];
   const textBefore = await device.pixels(text);
+  const contrast = (rgb: number[], bar: number[]) => Math.abs(sum(rgb) - sum(bar));
+  for (const i of [0, 1]) expect(contrast(textBefore[i], before[i]), `label ${i} found on its bar: ${textBefore[i]} on ${before[i]}`).toBeGreaterThan(120);
 
   await view.testId('lab-overlay-confirm').click();
   const dialog = view.getByRole('dialog', { name: 'Delete note?' });
@@ -122,10 +126,9 @@ test('a page dialog dims the nav and tab bars as it dims the page on Android', {
   expect(Math.abs(ratio(0) - ratio(2)), `the nav bar dims as the page does: ${before[0]} -> ${after[0]}`).toBeLessThan(0.1);
   expect(Math.abs(ratio(1) - ratio(2)), `the tab bar dims as the page does: ${before[1]} -> ${after[1]}`).toBeLessThan(0.1);
   // The label's contrast with its bar, dimmed by the page's ratio, survives the backdrop.
-  const shown = [0, 1].map(i => Math.abs(sum(textAfter[i]) - sum(after[i])) >= 0.5 * ratio(2) * Math.abs(sum(textBefore[i]) - sum(before[i])));
+  for (const i of [0, 1])
+    expect(contrast(textAfter[i], after[i]), `label ${i} seen through the backdrop: ${textBefore[i]} -> ${textAfter[i]}`)
+      .toBeGreaterThanOrEqual(0.5 * ratio(2) * contrast(textBefore[i], before[i]));
   await view.testId('lab-dialog-cancel').click();
   await expect(dialog).not.toBeAttached();
-  if (!shown.every(Boolean)) {
-    t.fail(`bar labels hidden under the dialog (nav ${textBefore[0]} -> ${textAfter[0]}, tab ${textBefore[1]} -> ${textAfter[1]}); the surface covers the bars until it composites above the window`);
-  }
 });
