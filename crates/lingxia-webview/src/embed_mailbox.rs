@@ -3,7 +3,9 @@
 //! Unlike the lxapp bridge, an embedded document never receives routes, storage,
 //! or outbound host messages: it gets a single top-level-only `postMessage`
 //! entrypoint whose JSON payload size is bounded at 64 KiB and whose `origin`
-//! is supplied by the host from platform frame metadata.
+//! is supplied by the host from platform frame metadata. An Android WebView without message
+//! listeners has none: there a per-origin key, told to the main frame only, names the origin
+//! (`KeyedMailbox.java`).
 
 use crate::webview::MAX_WEB_MESSAGE_BYTES;
 

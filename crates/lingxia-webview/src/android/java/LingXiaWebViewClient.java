@@ -16,7 +16,7 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
 
@@ -63,6 +63,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         if (webView != null) {
             Log.d(TAG, "Page finished loading: " + webView.loggable(url));
             webView.setPageLoaded(true);
+            webView.offerKeyedMailbox(url);
             webView.resetViewport();
             webView.lookAtGround();
             // Chromium skips onPageCommitVisible for a covered, zero-size or
@@ -96,6 +97,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
             webView.noteDocumentDrawn(webView.documentLoadToken());
+            webView.offerKeyedMailbox(url);
             webView.lookAtGround();
         }
         if (webView != null && DocumentCommitCallbackPolicy.canBindDocument(Build.VERSION.SDK_INT)) {
@@ -302,15 +304,17 @@ public class LingXiaWebViewClient extends WebViewClient {
                     return null;
                 }
 
+                KeyedMailbox.Served served = webView.withKeyedMailbox(
+                        url, response, request.isForMainFrame(), inputStream);
                 return new WebResourceResponse(
                     response.mimeType,
                     response.encoding,
                     response.statusCode,
                     response.reasonPhrase,
-                    response.responseHeaders,
-                    inputStream
+                    KeyedMailbox.lengthened(response.responseHeaders, served.added),
+                    served.body
                 );
-            } catch (FileNotFoundException e) {
+            } catch (IOException e) {
                 Log.e(TAG, "Failed to open intercepted body", e);
             }
         }

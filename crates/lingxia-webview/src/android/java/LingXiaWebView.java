@@ -101,13 +101,9 @@ public class LingXiaWebView extends WebView {
             new ConcurrentHashMap<>();
     private static final String EMBED_BRIDGE_NAME = "__LingXiaEmbedBridge";
     private static final int MAX_EMBED_WIRE_CHARS = 1 + 65536;
-    private static final String EMBED_BOOTSTRAP_SCRIPT =
-            "(function(){\n"
-            + "  var b = window.__LingXiaEmbedBridge;\n"
-            + "  try { delete window.__LingXiaEmbedBridge; } catch (_) {}\n"
-            + "  if (window !== window.top || !b || typeof b.postMessage !== 'function') return;\n"
-            + "  var sendWire = b.postMessage.bind(b);\n"
-            + "  var p = location.protocol;\n"
+    /** Makes {@code window.lingxia} from the {@code sendWire} in its scope. */
+    private static final String EMBED_INSTALL_SCRIPT =
+            "  var p = location.protocol;\n"
             + "  if (p !== 'https:' && p !== 'http:' && p !== 'lx:') return;\n"
             + "  if (Object.prototype.hasOwnProperty.call(window, 'lingxia')) return;\n"
             + "  var enc = typeof TextEncoder === 'function' ? new TextEncoder() : null;\n"
@@ -133,8 +129,17 @@ public class LingXiaWebView extends WebView {
             + "  });\n"
             + "  try {\n"
             + "    Object.defineProperty(window, 'lingxia', { value: api, configurable: false, enumerable: true, writable: false });\n"
-            + "  } catch (_) {}\n"
+            + "  } catch (_) {}\n";
+    private static final String EMBED_BOOTSTRAP_SCRIPT =
+            "(function(){\n"
+            + "  var b = window.__LingXiaEmbedBridge;\n"
+            + "  try { delete window.__LingXiaEmbedBridge; } catch (_) {}\n"
+            + "  if (window !== window.top || !b || typeof b.postMessage !== 'function') return;\n"
+            + "  var sendWire = b.postMessage.bind(b);\n"
+            + EMBED_INSTALL_SCRIPT
             + "})();\n";
+    /** Set on a WebView too old for a message listener; read on the network thread too. */
+    private volatile KeyedMailbox keyedMailbox;
     private ScriptHandler embedScriptHandler;
     private boolean embedListenerInstalled;
     private WebChromeClient.CustomViewCallback activeCustomViewCallback;
@@ -943,6 +948,7 @@ public class LingXiaWebView extends WebView {
     /** Chromium reports a load it gave up nowhere but here: its progress reaches the end. */
     void noteProgress(int progress) {
         lookAtGround();
+        offerKeyedMailbox(getUrl());
         if (progress < 100) {
             loadingSeen = true;
         } else if (loadingSeen) {
@@ -1124,6 +1130,7 @@ public class LingXiaWebView extends WebView {
             messagePortRequested = false;
         }
         cleanupDocumentMessagePort();
+        offerKeyedMailbox(url);
         return documentBridgeState.onPageStarted(AndroidDocumentBridgeState.nextLoadToken(), url);
     }
 
@@ -1412,7 +1419,10 @@ public class LingXiaWebView extends WebView {
     private void setupEmbedMailbox() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            Log.i(TAG, "Embed mailbox unavailable on this WebView runtime");
+            Log.i(TAG, "No message listener in this WebView: the embed mailbox goes by key");
+            KeyedMailbox mailbox = new KeyedMailbox(EMBED_BRIDGE_NAME, EMBED_INSTALL_SCRIPT);
+            addJavascriptInterface(new KeyedMailboxObject(mailbox), EMBED_BRIDGE_NAME);
+            keyedMailbox = mailbox;
             return;
         }
         java.util.Set<String> allowAll = Collections.singleton("*");
@@ -1439,18 +1449,7 @@ public class LingXiaWebView extends WebView {
                             origin = currentUrl;
                         }
                     }
-                    try {
-                        onEmbedMessage(
-                                getAppId() != null ? getAppId() : "",
-                                getCurrentPath() != null ? getCurrentPath() : "",
-                                getSessionId(),
-                                getNativeViewId(),
-                                origin,
-                                wire
-                        );
-                    } catch (Throwable t) {
-                        Log.w(TAG, "Failed to forward embed message", t);
-                    }
+                    forwardEmbedMessage(origin, wire);
                 }
         );
         embedListenerInstalled = true;
@@ -1458,7 +1457,74 @@ public class LingXiaWebView extends WebView {
                 WebViewCompat.addDocumentStartJavaScript(this, EMBED_BOOTSTRAP_SCRIPT, allowAll);
     }
 
+    private void forwardEmbedMessage(String origin, String wire) {
+        try {
+            onEmbedMessage(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin,
+                    wire
+            );
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to forward embed message", t);
+        }
+    }
+
+    /**
+     * A page from the network gets its mailbox once the engine reports its document, which may be
+     * after its first scripts, or even after its {@code load}; asking again is harmless.
+     */
+    void offerKeyedMailbox(String url) {
+        KeyedMailbox mailbox = keyedMailbox;
+        String script = mailbox != null ? mailbox.script(url) : null;
+        if (script != null) {
+            evaluateJavascript(script, null);
+        }
+    }
+
+    /** A document the host serves has its mailbox before its first script. */
+    KeyedMailbox.Served withKeyedMailbox(
+            String url, WebResourceResponseData response, boolean isMainFrame, java.io.InputStream body)
+            throws java.io.IOException {
+        KeyedMailbox mailbox = keyedMailbox;
+        return mailbox != null && isMainFrame && "text/html".equalsIgnoreCase(response.mimeType)
+                ? mailbox.withScript(url, response.encoding, body)
+                : new KeyedMailbox.Served(body, 0);
+    }
+
+    private class KeyedMailboxObject {
+        private final KeyedMailbox mailbox;
+
+        KeyedMailboxObject(KeyedMailbox mailbox) {
+            this.mailbox = mailbox;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void postMessages(String key, String[] wires) {
+            String origin = mailbox.originOf(key);
+            if (origin == null) {
+                return;
+            }
+            java.util.List<String> messages = KeyedMailbox.heard(wires);
+            ensureMainThread(() -> {
+                for (String wire : messages) {
+                    if (wire.length() > MAX_EMBED_WIRE_CHARS) {
+                        rejectOversizedPostMessage();
+                    } else {
+                        forwardEmbedMessage(origin, wire);
+                    }
+                }
+            });
+        }
+    }
+
     private void cleanupEmbedMailbox() {
+        if (keyedMailbox != null) {
+            keyedMailbox = null;
+            removeJavascriptInterface(EMBED_BRIDGE_NAME);
+        }
         if (embedScriptHandler != null) {
             try {
                 embedScriptHandler.remove();
