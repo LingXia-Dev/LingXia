@@ -112,6 +112,22 @@ fn a_failed_fetch_arrives_with_the_transports_code() {
 }
 
 #[test]
+fn a_guard_denial_reaches_fetch_as_the_type_errors_cause() {
+    let module = crate::session::tests::source(
+        "let asked=false;function render(){const got=useLocal('waiting');if(!asked){asked=true;fetch('https://example.com/a').catch(e=>got.set([e.name,e.cause.name,e.cause.code,e.cause.message].join(' ')));}return h('text',{'data-testid':'got'},got.value)}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    got(&mut page);
+    let (id, _, _) = page.take_fetches().remove(0);
+    page.fetch_loaded(id, Err("E_PERMISSION_DENIED: refused".into()))
+        .unwrap();
+    assert_eq!(
+        got(&mut page),
+        "TypeError LxError E_PERMISSION_DENIED refused"
+    );
+}
+
+#[test]
 fn a_fetch_body_past_the_image_cap_arrives_whole_and_one_past_the_fetch_cap_names_it() {
     let module = crate::session::tests::source(
         "let asked=false;function render(){const big=useLocal('-'),huge=useLocal('-');if(!asked){asked=true;fetch('public/scene.glb').then(r=>r.arrayBuffer()).then(b=>big.set(b.byteLength+' '+new Uint8Array(b)[(9<<20)-1]));fetch('public/huge.bin').catch(e=>huge.set(e.name+' '+e.message));}return h('text',{'data-testid':'got'},big.value+' | '+huge.value)}",

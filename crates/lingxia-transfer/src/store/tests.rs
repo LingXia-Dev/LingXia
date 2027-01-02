@@ -1225,10 +1225,12 @@ async fn a_redirect_keeps_the_requests_rules() {
     let (_dir, store) = store(STORE_BUDGET_BYTES);
 
     let port = origin.url.rsplit(':').next().unwrap().parse().unwrap();
-    let mut guarded = request(&origin, "/away");
-    guarded.guard = Some(Arc::new(OnlyPort(port)));
-    let error = store.fetch_bytes(guarded).await.unwrap_err();
-    assert_eq!(error.kind, FetchErrorKind::Redirect);
+    for mut guarded in [request(&target, "/"), request(&origin, "/away")] {
+        guarded.guard = Some(Arc::new(OnlyPort(port)));
+        let error = store.fetch_bytes(guarded).await.unwrap_err();
+        assert_eq!(error.kind, FetchErrorKind::Denied);
+        assert_eq!(error.message, "refused");
+    }
     assert_eq!(target.hits(), 0);
 
     let error = store

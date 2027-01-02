@@ -39,6 +39,10 @@ footprint stay predictable:
   (fail-fast at startup). Shell/command execution is never compiled or exposed, and
   `globalThis.Rong` is sealed and frozen **before** any extensions or app code run. `Rong` stays
   for host extensions; apps use `lx.network.sse`, which builds on `Rong.SSE`.
+- **Network guard**. Before module initialization the worker installs `LxAppCtx` on its JS
+  thread. Its `runtime_guard()` gives `fetch` and SSE the same instance guard as transfers.
+  Guarded SSE skips the process-wide proxy.
+  Logic enables no `worker`, `redis` or `s3` module. The host pool starts its own threads.
 
 ---
 
@@ -84,8 +88,9 @@ Teardown must leave neither dangling JS roots nor wedged workers:
    still alive** (a callback firing after drop aborts across FFI).
    Native channels Logic opened close here too (`OpenChannels` in `native.rs`): the route
    receives `Close` with `E_ABORT`, whether or not the engine has collected the channel.
-3. **Network cut-off**: the HTTP access guard is replaced with a deny-all guard before releasing
-   the worker so no in-flight JS network work outlives teardown.
+3. **Network cut-off**. Before releasing the worker, replace its thread guard with a deny-all
+   guard. A request that already holds the instance guard still checks the original session
+   on each URL and address, even after the instance reopens with a fresh shutdown signal.
 4. **Quarantine on timeout**: if a worker fails to acknowledge termination within the timeout, it
    is **quarantined** (withheld from the free pool) until a late ACK arrives, preventing a wedged
    context from corrupting the next app.

@@ -18,8 +18,9 @@ workspace (`native/` and `windows/` are members; Windows dependencies use `works
 `features` lists of `lingxia` and `lingxia-control-runtime` from `lingxia.yaml`, and passes
 development and per-platform ones at build time. Never `#[cfg]` on LingXia's features.
 
-Network hosts and privileges are [host grants](../native/permissions.md); the one yaml
-form is a bundled guest's `resources.bundles[].permissions.network` host list.
+Network hosts and privileges come from [host grants](../native/permissions.md).
+Set a bundled guest's hosts in `resources.bundles[].permissions.network` when
+the registry leaves its network unconstrained.
 
 ## Startup entry
 
@@ -44,6 +45,7 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
 | [`theme`](#theme) | Optional | The product's theme (`themes/<id>.json`) and default appearance |
 | [`settingsDestination`](#settingsdestination) | Optional | Target of the host Settings entry |
 | [`resources`](#resources) | Conditional | Bundled lxapp sources |
+| [`privateNetwork`](#privatenetwork) | Optional | Names that may resolve to private addresses |
 | [`splash`](#splash) | Optional | Launch screen |
 | [`assets`](#assets) | Optional | Raw host files |
 | [`browser`](#browser) | Optional | In-app browser preferences and webui |
@@ -263,6 +265,21 @@ terminal:
 - When embedding an lxapp with `lxplugin-lock.json`, put each original archive
   at `lxplugin/<id>/<lowercase-sha256>.lxplugin` under the host project root.
   The CLI checks and embeds those exact bytes.
+
+## `privateNetwork`
+
+```yaml
+privateNetwork:
+  hosts: [erp.corp.example.com, '*.intra.example.com']
+```
+
+Use lowercase names or `*.` followed by at least two labels. Omit schemes,
+ports and paths. IPs, `*`, `.local` and `localhost` are invalid here.
+The Control app needs only this list. A guest's network grant must also
+match the host exactly or by `*.suffix`. Set a bundle's `permissions.network`
+to `['*', 'erp.corp.example.com']` for the public network plus that listed host.
+The guest grant may include `.local` names. Test in the host's own `lingxia dev`
+session. TLS trusts public CAs only. A company CA fails.
 
 ## `splash`
 

@@ -4231,6 +4231,7 @@ dependencies = [
  "lingxia-transfer",
  "lingxia-update",
  "lingxia-webview",
+ "log",
  "redb",
  "ring",
  "rong",
@@ -7396,9 +7397,9 @@ dependencies = [
 
 [[package]]
 name = "rong"
-version = "0.9.0"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "149bfe882b10f0d08bb7414460f2c2895aab944ccf01dfe11edf25bec7eaf738"
+checksum = "9e4656abef561dc9ec7c1dddeebb038e9020096ee42230766fce8f3dbe2da202"
 dependencies = [
  "futures",
  "rong_core",
@@ -7577,9 +7578,9 @@ dependencies = [
 
 [[package]]
 name = "rong_http"
-version = "0.9.1"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccea61bcd048bae17b9524c76bf0496b604f12bb060b644ec4ab4c301c8215a2"
+checksum = "db7bd790961c93d51efcfd0dea1f09a2b69b53e4ae0e8dae11d4698118247998"
 dependencies = [
  "bytes",
  "flate2",
@@ -7691,9 +7692,9 @@ dependencies = [
 
 [[package]]
 name = "rong_modules"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f9353c11f090e79bbe3d152e211a989f02cf0e380efd6a488a1abc0f68d8b7b"
+checksum = "13f96ddc56af00f62913f94d51c25cf10af354233c10bae1eaec97ea1cdfbada"
 dependencies = [
  "rong",
  "rong_abort",
@@ -7760,22 +7761,23 @@ dependencies = [
 
 [[package]]
 name = "rong_redis"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f09be0b6f23c93ee7373dce42a58d2a5235392f0fecccd3764883684fdd411bb"
+checksum = "3020b42c6a65ae88dbbeed4bf4c2c914e9601662d646efb290acd92a5040a0a6"
 dependencies = [
  "futures",
  "redis",
  "rong",
  "rong_abort",
+ "rong_rt",
  "tokio",
 ]
 
 [[package]]
 name = "rong_rt"
-version = "0.7.1"
+version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf9e9f5dddac188a295ba245d29f8583a4c42565d7a1bcffbaeefb5df1fe79a4"
+checksum = "48a6f10dd5695b583041e6844fea8ec169a894c99738c5ce8fd1676351048c3c"
 dependencies = [
  "bytes",
  "futures",
@@ -7798,9 +7800,9 @@ dependencies = [
 
 [[package]]
 name = "rong_s3"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8261cd5bcdebbfc37db5a070b0221986d16983396b04a61feee89b5577aa30c4"
+checksum = "d002a21cefcdd8a620336b037f89d01d38ec012c2c02d12633b4b04bdd792fb1"
 dependencies = [
  "bytes",
  "chrono",
@@ -7842,9 +7844,9 @@ dependencies = [
 
 [[package]]
 name = "rong_stream"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a80591703aa9634370a3fc7e71807d22e7e758c809ddcd06aa79d16fea484eab"
+checksum = "492c21f519405135bd33e4bf352f8147a1e13fb34f4ca18b44c62246816ff67d"
 dependencies = [
  "bytes",
  "flate2",
@@ -7890,9 +7892,9 @@ dependencies = [
 
 [[package]]
 name = "rong_worker"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51974911e3a38cbebd7c39f331d694915086c3e23a6115e7ba8017d2a5f531dd"
+checksum = "ea56654b76bdf72bb1e34027d4974b2a530b7371ed9cfc43b8ac6fd00fe511e8"
 dependencies = [
  "rong",
  "rong_console",

@@ -15,7 +15,8 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
   covers no provider, an unknown app, an unreachable registry, and a record
   without `permissions`.
 - **A grant restricts.** Each half (`network`, `privileges`) is independent:
-  unconstrained keeps the default, `[]` denies it, `["*"]` allows it all.
+  unconstrained keeps the default, `[]` denies it, `["*"]` allows the public
+  network or all privilege classes.
 - **The Control app** is never looked up; the host vouched for it by loading it.
   A package `appId` cannot claim Control app trust. The Runner's project is a guest,
   even in the Control app slot.
@@ -28,8 +29,17 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
   ([project](../app/project.md#capabilities)) the Control app records; a guest needs a
   grant that names the `microphone` privilege (or `*`), or its id in that list.
   The same grant lets its `<webview>` pages take the microphone.
-- Non-public addresses stay blocked either way (local fixtures need an active
-  dev session).
+- **Private addresses** require a match in the host's `privateNetwork.hosts` in
+  `lingxia.yaml`. The Control app needs only that match. A guest's grant must
+  also name the host exactly or by `*.suffix`. Use `["*", "erp.corp.example.com"]`
+  for the public network plus that listed host. An absent grant or `["*"]`
+  alone grants only public access. Every DNS answer must pass. The list admits RFC 1918,
+  `100.64.0.0/10` and IPv6 ULA, never loopback, link-local or reserved addresses.
+  Test listed names in the host's own `lingxia dev` session. For a local fixture,
+  grant its literal IP and use it in a dev session.
+- TLS for guarded requests trusts public CAs only. A company CA fails.
+  `<video>` and `<webview>` check the grant but never the address. Audio checks
+  the address once before handing the URL to the player.
 - Whatever the grant, plain `http://` and `ws://` work only in a dev session; a
   release refuses them, so serve resources over https.
 
@@ -79,9 +89,9 @@ impl lingxia::HostAddon for AppHostAddon {
   written for.
 - Build answers with `LxAppPermissions::all()`, `network([...])`,
   `privileges([...])`, and chain `with_network` / `with_privileges`.
-- Hosts are lowercase, exact or `*.example.com`, with no scheme, path, or port.
-  `["*"]` cannot be mixed with named hosts. One invalid entry invalidates the
-  grant, and an invalid grant denies the app.
+- Use lowercase names or `*.example.com` without a scheme, path or port.
+  A guest grant may include `*` alongside names, including `.local` names.
+  One invalid entry invalidates the grant and denies the app.
 - Scope lookups to the host account or tenant; an app id is not a credential.
 - Lookups time out after five seconds and must be safe to cancel. A failed
   lookup (error or timeout) keeps the last grant, or the default; `Ok(None)`

@@ -289,6 +289,7 @@ mod tests {
             surfaces: None,
             app_links: None,
             web_credentials: None,
+            private_network: None,
             resources: None,
             splash: None,
             assets: None,

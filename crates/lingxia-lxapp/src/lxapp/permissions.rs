@@ -1,12 +1,20 @@
 use super::registry;
-use super::security::{NetworkSecurity, normalize_security_privilege_id, normalize_trusted_domain};
+use super::security::{NetworkSecurity, normalize_security_privilege_id};
 use crate::provider::{LxAppChannel, LxAppPermissions, lxapp_registry_provider};
+use lingxia_host_config::network::normalize_trusted_domain;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 
 const PERMISSION_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DomainGrant {
+    Denied,
+    Wildcard,
+    HomeOrNamed,
+}
 
 enum PrivilegePolicy {
     Unrestricted,
@@ -142,11 +150,15 @@ impl HostPermissions {
             .unwrap_or_default()
     }
 
-    pub(super) fn is_domain_allowed(&self, domain: &str, dev_session: bool) -> bool {
-        self.receiver
-            .borrow()
-            .as_ref()
-            .is_some_and(|grant| grant.network.is_domain_allowed_in(domain, dev_session))
+    pub(super) fn domain_grant(&self, domain: &str, dev_session: bool) -> DomainGrant {
+        let current = self.receiver.borrow();
+        let Some(grant) = current.as_ref() else {
+            return DomainGrant::Denied;
+        };
+        match grant.network.domain_grant(domain, dev_session) {
+            DomainGrant::Wildcard if grant.home => DomainGrant::HomeOrNamed,
+            decision => decision,
+        }
     }
 
     pub(super) fn allows_privilege(&self, privilege: &str) -> bool {
@@ -268,11 +280,8 @@ fn approve(permissions: LxAppPermissions) -> Result<HostGrant, &'static str> {
                 .trusted_domains
                 .iter()
                 .map(|domain| normalize_trusted_domain(domain).ok_or("invalid host"))
-                .collect::<Result<BTreeSet<_>, _>>()?;
-            if granted_domains.len() > 1 && granted_domains.contains("*") {
-                return Err("wildcard cannot be combined with other hosts");
-            }
-            network.set_domains(&granted_domains.into_iter().collect::<Vec<_>>());
+                .collect::<Result<Vec<_>, _>>()?;
+            network.set_domains(&granted_domains);
         }
     }
 
@@ -415,7 +424,7 @@ mod tests {
     #[test]
     fn a_malformed_grant_is_refused_whole() {
         assert!(approve(grant(&["https://api.example.com"])).is_err());
-        assert!(approve(grant(&["*", "api.example.com"])).is_err());
+        assert!(approve(grant(&["*", "https://api.example.com"])).is_err());
         assert!(approve(LxAppPermissions::privileges(["Downloads!"])).is_err());
     }
 
@@ -451,7 +460,7 @@ mod tests {
             HostPermissions::start("guest", LxAppChannel::Release, false),
         ] {
             assert!(permissions.is_ready());
-            assert!(permissions.is_domain_allowed("api.example.com", false));
+            assert!(permissions.domain_grant("api.example.com", false) != DomainGrant::Denied);
             assert!(permissions.allows_privilege("downloads"));
             assert!(permissions.allows_privilege("automation"));
         }
@@ -484,13 +493,13 @@ mod tests {
         let (sender, receiver) = watch::channel(None);
         let permissions = HostPermissions { receiver };
         assert!(!permissions.is_ready());
-        assert!(!permissions.is_domain_allowed("api.example.com", false));
+        assert!(permissions.domain_grant("api.example.com", false) == DomainGrant::Denied);
         assert!(!permissions.allows_privilege("downloads"));
         assert!(permissions.domains().is_empty());
         drop(sender);
         block_on(permissions.wait_ready());
         assert!(!permissions.is_ready());
-        assert!(!permissions.is_domain_allowed("api.example.com", false));
+        assert!(permissions.domain_grant("api.example.com", false) == DomainGrant::Denied);
     }
 
     fn block_on<F: std::future::Future>(future: F) -> F::Output {

@@ -585,6 +585,7 @@ mod tests {
             surfaces: None,
             app_links: None,
             web_credentials: None,
+            private_network: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: Default::default(),

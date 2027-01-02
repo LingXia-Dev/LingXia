@@ -97,6 +97,10 @@ const RONG_MODULES: [&str; 14] = [
 ];
 
 #[cfg(test)]
+#[path = "network_tests.rs"]
+mod network_tests;
+
+#[cfg(test)]
 #[path = "page_startup_tests.rs"]
 mod page_startup_tests;
 
@@ -1156,7 +1160,6 @@ async fn handle_service_message(
                 },
             );
 
-            // Set network access guard to prevent unauthorized domain access
             http::set_network_access_guard(Box::new(app_ctx));
 
             if let Err(e) = rong_modules::init(&ctx, RONG_MODULES) {
@@ -2888,10 +2891,10 @@ mod eval_script_shape_tests {
     }
 }
 
-/// Wrapper for LxApp to implement external traits
 #[derive(Clone)]
 struct LxAppCtx {
     lxapp: Arc<LxApp>,
+    guard: Arc<dyn rong_rt::http::NetworkAccessGuard>,
 }
 
 #[derive(Debug)]
@@ -2905,7 +2908,10 @@ impl http::NetworkAccessGuard for DenyAllNetworkAccessGuard {
 
 impl LxAppCtx {
     pub fn new(lxapp: Arc<LxApp>) -> Self {
-        Self { lxapp }
+        Self {
+            guard: crate::network_access::guard(lxapp.clone()),
+            lxapp,
+        }
     }
 }
 
@@ -2918,16 +2924,14 @@ impl std::fmt::Debug for LxAppCtx {
 }
 
 impl http::NetworkAccessGuard for LxAppCtx {
-    /// Check if the mini app has access to the specified domain
-    /// Returns Ok(()) if access is granted, Err with error message if denied
     fn check_access(&self, domain: &str) -> JSResult<()> {
-        if !self.lxapp.session.is_cancelled() && self.lxapp.is_domain_allowed(domain) {
-            Ok(())
-        } else {
-            Err(network_access_denied_error(format!(
-                "domain '{domain}' is not allowed by lxapp security policy"
-            )))
-        }
+        crate::network_access::check_domain(&self.lxapp, domain)
+            .map(drop)
+            .map_err(network_access_denied_error)
+    }
+
+    fn runtime_guard(&self) -> Option<Arc<dyn rong_rt::http::NetworkAccessGuard>> {
+        Some(self.guard.clone())
     }
 }
 

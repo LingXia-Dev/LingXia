@@ -87,6 +87,8 @@ pub struct LingXiaConfig {
     #[serde(rename = "webCredentials", skip_serializing_if = "Option::is_none")]
     pub web_credentials: Option<WebCredentialsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub private_network: Option<lingxia_host_config::network::PrivateNetwork>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub resources: Option<ResourcesConfig>,
     /// Launch screen: a static platform splash generated at build time plus a
     /// runtime overlay the SDK keeps up until the home page's first render.
@@ -2406,6 +2408,7 @@ impl LingXiaConfig {
             surfaces: None,
             app_links: None,
             web_credentials: None,
+            private_network: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: ResourceBundleType::Lxapp,
@@ -2483,6 +2486,9 @@ impl LingXiaConfig {
     }
 
     pub(crate) fn validate(&self) -> Result<()> {
+        if let Some(network) = &self.private_network {
+            network.validate().map_err(anyhow::Error::msg)?;
+        }
         if let Some(browser) = &self.browser {
             for platform in &browser.platforms {
                 if !matches!(
@@ -2682,17 +2688,11 @@ impl LingXiaConfig {
                     return Err(anyhow!("resources.bundles[{id}].version must not be empty"));
                 }
                 if let Some(permissions) = &bundle.permissions {
-                    let hosts = &permissions.network;
-                    if hosts.iter().any(|host| host.trim().is_empty()) {
-                        return Err(anyhow!(
-                            "resources.bundles[{id}].permissions.network has an empty host"
-                        ));
-                    }
-                    if hosts.len() > 1 && hosts.iter().any(|host| host == "*") {
-                        return Err(anyhow!(
-                            "resources.bundles[{id}].permissions.network: `*` cannot be combined with other hosts"
-                        ));
-                    }
+                    lingxia_host_config::network::validate_guest_network(
+                        &permissions.network,
+                        &format!("resources.bundles[{id}].permissions.network"),
+                    )
+                    .map_err(anyhow::Error::msg)?;
                 }
             }
         }

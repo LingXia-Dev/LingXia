@@ -176,22 +176,42 @@ flowchart LR
 - **Network security**:
   - Empty `trusted_domains` means **deny all**. Wildcards (`*.example.com`) match subdomains only;
     single-label wildcards (such as `*.localhost`) are rejected. `*` allows every public host.
-  - Every request and redirect is checked against session cancellation, domain allowlist, and a
-    DNS-rebinding guard that rejects if *any* resolved IP is non-public (loopback, RFC1918,
-    link-local, ULA, multicast, or IPv4-mapped private IPv6).
-  - Plain `http://` and `ws://` are refused outside a dev session, for every request an lxapp
-    makes (Logic `fetch`, View `fetch`, images, media, downloads): the host caches some of what
-    it fetches, so a network on the way must not be able to rewrite it. Host-owned fetches
-    (registry icons, favicons, update packages) are outside this policy.
+  - The host carries `privateNetwork.hosts` beside `guestNetwork` in `app.json`.
+    A listed name may resolve to RFC 1918, `100.64.0.0/10` or IPv6 ULA.
+    The Control app needs only the list. A guest's effective grant must also
+    match the host exactly or by `*.suffix`. In a bundle or registry grant,
+    `["*", "erp.corp.example.com"]` grants public access plus that listed host.
+    Only guest grants may include `.local` names. The public-only guard ignores the list.
+  - Apply the address policy to the embedded IPv4 for mapped IPv6, `64:ff9b::/96`
+    and 6to4. For `64:ff9b:1::/48`, judge the RFC 6052 layouts of a /48, /56,
+    /64 and /96 prefix, leaving out a reading in `0/8` or from `224/3` up. Refuse Teredo (`2001::/32`).
+  - `check_domain` decides which addresses a name may use. Both the connector and
+    `resolve_target` enforce that verdict on every answer. One forbidden answer
+    refuses the request, including loopback, link-local, multicast, unspecified
+    and reserved addresses. Only the host log receives the refused address.
+    WebSockets dial only checked addresses. Only names may use VPN placeholders in
+    `198.18.0.0/15`, `fc00::/18` or `fdfe:dcba:9876::/64`. After parsing IP literals,
+    reject a numeric last label before consulting the grant. System resolvers can
+    read it as an address.
+  - The connector rechecks the URL and session on redirects and SSE reconnects.
+    An address refusal ends the first open. After opening, SSE retries a refused
+    address with backoff. A URL refusal in `check_access` always ends the stream,
+    including when the original session has ended.
+  - Guarded TLS trusts public CAs only. A company CA fails. `<video>` and `<webview>`
+    check the grant but never the address. Audio checks the address once before
+    handing the URL to the player.
+  - Outside a dev session, Logic requests and the View HTTP store refuse `http://` and
+    `ws://`. Host-owned fetches (registry icons, favicons, update packages) have their own
+    policy. A browser or native player handed a URL handles its own DNS and redirects.
   - A GPU page's `fetch` of an http(s) URL is judged by the policy (scheme, grant, session)
     before the HTTP store is consulted, then passes the dev build's `ViewFetchHook` (test
     routes, scenarios, mocks, capture) before the store, so nothing those answer is stored.
     The shell frames the answer for the View host with its status and type
     (`lingxia_view::platform::FETCH_TRAILER`); a `HEAD` is `fetch-head:` and never touches
     the store.
-  - **Dev-session relaxation**: private IPs are allowed in dev sessions **only** when the request
-    host is a literal IP address (and still permitted by `trusted_domains`). A domain resolving to
-    a LAN IP is still rejected even in dev mode.
+  - **Dev sessions** also permit granted IP literals for local fixtures, except VPN
+    placeholders. Names follow the same rules in dev and release. Test listed names
+    in the host's own dev session. The Runner has no list.
 
 ---
 

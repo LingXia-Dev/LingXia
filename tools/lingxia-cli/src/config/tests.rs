@@ -3060,3 +3060,77 @@ fn macos_ui_rejects_unsupported_panel_edge() {
     let err = config.validate().unwrap_err().to_string();
     assert!(err.contains("unknown edge 'diagonal'"));
 }
+
+#[test]
+fn network_entries_report_the_field_and_host() {
+    let private = |hosts: &str| load_config_yaml(&format!("privateNetwork:\n  hosts: [{hosts}]"));
+    let guest = |hosts: &str| {
+        load_config_yaml(&format!(
+            "resources:\n  bundles:\n    - appId: guest\n      permissions:\n        network: [{hosts}]"
+        ))
+    };
+    for entry in [
+        "",
+        " api.example.com",
+        "Api.example.com",
+        "example.com.",
+        "*.com",
+        "*example.com",
+        "api.*.example.com",
+        "api..example.com",
+        "api_internal.example.com",
+        "-api.example.com",
+        "api-.example.com",
+        "https://api.example.com",
+        "api.example.com:443",
+        "api.example.com/path",
+        "*.local",
+        "*.localhost",
+        "localhost",
+        "api.localhost",
+        "127.1",
+        "[::1]",
+        "2130706433",
+        "0x7f.1",
+        "*.127.0.0.1",
+        "example.123",
+        "example.0xff",
+    ] {
+        let quoted = format!("'{entry}'");
+        for (field, error) in [
+            ("privateNetwork.hosts", private(&quoted).unwrap_err()),
+            (
+                "resources.bundles[guest].permissions.network",
+                guest(&quoted).unwrap_err(),
+            ),
+        ] {
+            let message = error.to_string();
+            assert!(
+                message.contains(field) && message.contains(&quoted),
+                "{message}"
+            );
+        }
+    }
+    for entry in [
+        "*",
+        "192.168.1.2",
+        "1.1.1.1",
+        "::1",
+        "fd00::1",
+        "api.local",
+        "*.corp.local",
+    ] {
+        let quoted = format!("'{entry}'");
+        let message = private(&quoted).unwrap_err().to_string();
+        assert!(message.contains("privateNetwork.hosts") && message.contains(&quoted));
+        assert!(
+            message.contains("IP address")
+                && message.contains(".local")
+                && message.contains("wildcard")
+        );
+        guest(&quoted).unwrap();
+    }
+    guest("'*', erp.corp.example.com, '*.intra.example.com'").unwrap();
+    guest("").unwrap();
+    assert!(schema()["properties"]["privateNetwork"].is_object());
+}

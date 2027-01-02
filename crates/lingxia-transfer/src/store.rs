@@ -127,9 +127,10 @@ pub enum FetchErrorKind {
     Status(u16),
     TooLarge,
     Timeout,
+    Denied,
     Network,
     Io,
-    /// A redirect that may not be followed: refused, malformed or one of too many.
+    /// A malformed redirect or one of too many.
     Redirect,
     /// The device ran out of space, or the app its OS quota.
     StorageFull,
@@ -522,7 +523,10 @@ impl Store {
                             && !entry.no_cache
                             && matches!(
                                 error.kind,
-                                FetchErrorKind::Network | FetchErrorKind::Timeout
+                                // A captive portal answers with an address of its own.
+                                FetchErrorKind::Network
+                                    | FetchErrorKind::Timeout
+                                    | FetchErrorKind::Denied
                             )
                             && self.body_path(key, &entry).exists() =>
                     {
@@ -803,8 +807,8 @@ async fn send(
         let response = host_http::send_stream(hop, options)
             .await
             .map_err(|e| match e.kind() {
-                host_http::HttpErrorKind::AccessDenied if hop_index > 0 => {
-                    bad_redirect(e.to_string())
+                host_http::HttpErrorKind::AccessDenied => {
+                    FetchError::new(FetchErrorKind::Denied, e.message())
                 }
                 _ => FetchError::new(FetchErrorKind::Network, e.to_string()),
             })?;
