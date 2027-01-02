@@ -280,14 +280,15 @@ pub fn unfiltered_png(png: Vec<u8>) -> Vec<u8> {
     }
 }
 
-/// `capture` (PNG) with each surface's newest frame drawn beneath it.
+/// Draw the surfaces beneath the PNG capture before encoding in the requested format.
 #[cfg(any(target_os = "android", target_env = "ohos", test))]
 pub(crate) fn composite_surfaces(
     capture: Vec<u8>,
     surfaces: &[CapturedSurface],
-) -> Result<Vec<u8>, Error> {
+    quality: ScreenshotQuality,
+) -> Result<EncodedScreenshot, Error> {
     let Some(source) = SURFACE_FRAMES.get() else {
-        return Ok(capture);
+        return transcode_png_screenshot(capture, quality);
     };
     let frames: Vec<_> = surfaces
         .iter()
@@ -295,12 +296,12 @@ pub(crate) fn composite_surfaces(
         .filter_map(|surface| source(surface.handle).map(|frame| (surface, frame)))
         .collect();
     if frames.is_empty() {
-        return Ok(capture);
+        return transcode_png_screenshot(capture, quality);
     }
     let window = image::load_from_memory_with_format(&capture, image::ImageFormat::Png)
         .map_err(|e| Error::internal(format!("app screenshot decode: {e}")))?
         .into_rgba8();
-    composite_window_with_frames(window, frames)
+    encode_screenshot_image(composite_window_into_image(window, frames), quality)
 }
 
 /// Raw RGBA `window` (straight or premultiplied alpha) with each surface's newest frame
@@ -521,15 +522,6 @@ fn composite_window_into_image(
     window
 }
 
-#[cfg(any(target_os = "android", target_env = "ohos", test))]
-fn composite_window_with_frames(
-    window: image::RgbaImage,
-    frames: Vec<CapturedFrame<'_>>,
-) -> Result<Vec<u8>, Error> {
-    let composed = composite_window_into_image(window, frames);
-    encode_fast_png(&composed)
-}
-
 #[async_trait]
 #[doc(hidden)]
 pub trait NativeWindowRaise: Send + Sync {
@@ -593,8 +585,8 @@ mod tests {
                 height: 4,
             },
         ];
-        let out = composite_surfaces(png(&window), &surfaces).unwrap();
-        let out = image::load_from_memory(&out).unwrap().into_rgba8();
+        let out = composite_surfaces(png(&window), &surfaces, ScreenshotQuality::High).unwrap();
+        let out = image::load_from_memory(&out.bytes).unwrap().into_rgba8();
         assert_eq!(
             out.get_pixel(1, 0).0,
             [255, 0, 0, 255],
@@ -605,8 +597,17 @@ mod tests {
             [0, 0, 255, 255],
             "the scaled frame fills the hole"
         );
+        let low = composite_surfaces(png(&window), &surfaces, ScreenshotQuality::Low).unwrap();
+        assert_eq!(&low.bytes[..2], &[0xff, 0xd8]);
+        let pixel = image::load_from_memory(&low.bytes).unwrap().into_rgb8();
+        assert!(
+            pixel.get_pixel(2, 3)[2] > 150,
+            "the JPEG includes the frame"
+        );
         assert_eq!(
-            composite_surfaces(png(&window), &surfaces[1..]).unwrap(),
+            composite_surfaces(png(&window), &surfaces[1..], ScreenshotQuality::High)
+                .unwrap()
+                .bytes,
             png(&window),
             "no frame leaves the capture as it was"
         );

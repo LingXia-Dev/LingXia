@@ -3,7 +3,6 @@ use super::with_env;
 use crate::traits::screenshot::{
     CapturedSurface, EncodedScreenshot, NativeScreenshot, ScreenshotQuality, WindowInfo,
     composite_rgba_surfaces_with_quality, composite_surfaces, png_dimensions,
-    transcode_png_screenshot,
 };
 use async_trait::async_trait;
 use jni::objects::{JClass, JValue};
@@ -227,14 +226,7 @@ impl NativeScreenshot for Platform {
                             })?;
                     composite_rgba_surfaces_with_quality(window, &surfaces, true, quality)
                 }
-                FORMAT_PNG => {
-                    let png = if surfaces.is_empty() {
-                        payload.bytes
-                    } else {
-                        composite_surfaces(payload.bytes, &surfaces)?
-                    };
-                    transcode_png_screenshot(png, quality)
-                }
+                FORMAT_PNG => composite_surfaces(payload.bytes, &surfaces, quality),
                 other => Err(Error::internal(format!(
                     "unsupported app screenshot format: {other}"
                 ))),
