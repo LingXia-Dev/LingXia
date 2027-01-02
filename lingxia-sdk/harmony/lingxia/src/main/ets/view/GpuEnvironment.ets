@@ -2,6 +2,7 @@ import { display, window } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
 import { common, Configuration } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
+import { PageCapsule, tabBarShape } from '../lxapp/tabBarGeometry';
 import { GpuCanvasOrigin, GpuCanvasSize, HingeRect, readLocalHinge } from './GpuFoldAdapter';
 
 /**
@@ -29,8 +30,9 @@ export class GpuFacts {
   time_zone: string = 'UTC';
   first_weekday: number = 1;
   hinge: HingeRect | null = null;
-  /** Bottom tab bar shape `[x, y, width, height, radius]` in device pixels, or null. */
+  /** Tab bar shape `[x, y, width, height, radius]` and its selected cell's box, in device pixels, or null. */
   tab_bar: number[] | null = null;
+  tab_bar_solid: boolean = false;
 }
 
 /** A page rect on screen, device pixels. */
@@ -61,7 +63,7 @@ function larger(a: number[], b: number[]): number[] {
 /** Samples the facts for a page at `rect` in `win`, with the host bars covering `chrome`. */
 export function sampleFacts(context: common.UIAbilityContext, win: window.Window, rect: GpuRect,
   chrome: number[], locale: string, latest: Configuration | null = null, panelTop: number | null = null,
-  pill: number[] = []): GpuFacts {
+  capsule: PageCapsule | null = null): GpuFacts {
   const facts = new GpuFacts();
   const screen = display.getDefaultDisplaySync();
   facts.width = Math.round(rect.width);
@@ -76,15 +78,8 @@ export function sampleFacts(context: common.UIAbilityContext, win: window.Window
   const indicator = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
   facts.system_insets = larger(larger(overlap(system, rect), overlap(cutout, rect)), overlap(indicator, rect));
   facts.chrome_insets = chrome;
-  const barTop = Math.max(0, facts.height - chrome[2]);
-  if (chrome[2] <= 0) {
-    facts.tab_bar = null;
-  } else if (pill.length === 3 || pill.length === 7) {
-    // A centred capsule below its top margin, rounded to its own height.
-    facts.tab_bar = [(facts.width - pill[0]) / 2, barTop + pill[2], pill[0], pill[1], pill[1] / 2].concat(pill.slice(3));
-  } else {
-    facts.tab_bar = [0, barTop, facts.width, chrome[2], 0];
-  }
+  facts.tab_bar = tabBarShape(capsule, chrome, facts.width, facts.height);
+  facts.tab_bar_solid = capsule?.solid === true;
   // The avoid area leaves out the row an input method draws above its keys; the keyboard
   // panel's own rect does not, so the page clears whichever reaches higher. The panel only adds
   // to a keyboard the avoid area has: a page subscribed after the hide may still get a late show.

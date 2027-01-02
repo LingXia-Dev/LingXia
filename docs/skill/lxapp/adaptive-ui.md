@@ -22,7 +22,7 @@ Change a page's layout by the room it has. Never infer a device from the user ag
   `mobile`) for a product rule. The View has no device facts.
 - A page whose `config` sets no `orientation` follows the host's orientation. A phone turned
   sideways is `regular` yet keeps the phone's bottom tab bar.
-- In a `regular` Android tablet or unfolded window, tabs float at the bottom or, when wider
+- In a `regular` Android or HarmonyOS tablet or unfolded window, tabs float at the bottom or, when wider
   than tall, at the leading edge. `<page>` keeps content clear of side insets too.
 - `canDock` is whether the window can dock a `placement: 'aside'` beside the main right now. Read it,
   never infer it from width.

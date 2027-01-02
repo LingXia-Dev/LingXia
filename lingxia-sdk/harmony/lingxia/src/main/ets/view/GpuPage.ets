@@ -17,6 +17,7 @@ import { closedByBack } from './SoftKeyboard';
 import { LingXiaWebView } from '../lxapp/LingXiaWebView';
 import { WebViewInfo, WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect, sampleFacts } from './GpuEnvironment';
+import { ChromeWait, PageChrome, menuFrame } from '../lxapp/tabBarGeometry';
 import { observeFoldStatus } from './GpuFoldAdapter';
 import { carriesFiles, droppedFiles, withOpenFiles } from './GpuFiles';
 import {
@@ -181,9 +182,6 @@ const MENU_LABELS: Resource[] = [$r('app.string.lx_text_menu_cut'), $r('app.stri
 /** Text menu height and its gap to the selection, vp. */
 const MENU_HEIGHT = 40;
 const MENU_GAP = 8;
-/** To the page's sides, vp: the side panel's divider reaches this far over the page, and a paste
- *  button under it is refused. */
-const MENU_SIDE = 12;
 const PASTE = 'paste';
 
 enum PastePlace {
@@ -443,16 +441,15 @@ struct GpuWebSlot {
 /**
  * A GPU page: the `ContentSlot` Rust mounts its XComponent node into, and the chrome a
  * native renderer cannot draw itself (press feedback, selection handles and text menu,
- * recovery). Spans the window; host bars overlap it and arrive as `chromeInsets` in device
+ * recovery). Spans the window; host bars overlap it and arrive as `chrome` in device
  * pixels.
  */
 @Component
 export struct GpuPage {
   @ObjectLink page: GpuPageModel;
-  /** Host bars over the page: top, right, bottom, left, device pixels. */
-  @Prop @Watch('remeasure') chromeInsets: number[] = [0, 0, 0, 0];
-  /** A phone capsule's `[width, height, top margin]` in device pixels, then its selected cell's box; empty for a strip. */
-  @Prop @Watch('remeasure') tabBarPill: number[] = [];
+  /** The host's bars over the page. */
+  @Prop @Watch('remeasure') chrome: PageChrome = new PageChrome();
+  refitChrome: (width: number, height: number) => PageChrome = () => new PageChrome();
   @Prop @Watch('visibilityChanged') pageVisible: boolean = true;
   /** The page floor, shown until the surface holds a frame: an empty surface is black. */
   @Prop floor: ResourceColor = Color.White;
@@ -493,6 +490,7 @@ export struct GpuPage {
   /** The system's overlap with the page's bottom edge (navigation indicator), in px. */
   @State systemBottom: number = 0;
   @State menuWidth: number = 0;
+  @State private measuredActions: string = '';
   /** The page's size, vp, for keeping the menu on screen. */
   @State pageWidth: number = 0;
   @State pageHeight: number = 0;
@@ -695,6 +693,7 @@ export struct GpuPage {
       this.environment = -1;
     }
     this.gone = true;
+    this.layoutWait.reset();
     this.endKeyboardChange();
     // A replacement component may already have set its own.
     if (this.page.keyboardFocus === this.keyboardFocus) {
@@ -749,13 +748,18 @@ export struct GpuPage {
     this.page.onScreen = this.pageVisible && this.rect.width > 0 ? this.rect : null;
   }
 
+  private layoutWait: ChromeWait = new ChromeWait();
+
   remeasure(): void {
-    if (this.win === null || this.rect.width === 0) {
+    if (this.gone || this.win === null || this.rect.width <= 0 || this.rect.height <= 0) {
       return;
     }
+    const chrome = this.layoutWait.measure(this.chrome, this.rect.width, this.rect.height,
+      (): void => this.remeasure(), this.refitChrome);
+    if (chrome === null) return;
     const context = Lingxia.context as common.UIAbilityContext;
-    const facts = sampleFacts(context, this.win, this.rest ?? this.rect, this.chromeInsets, getDisplayLanguage(), this.config,
-      this.keyboardTop, this.tabBarPill);
+    const facts = sampleFacts(context, this.win, this.rest ?? this.rect, chrome.insets, getDisplayLanguage(), this.config,
+      this.keyboardTop, chrome.capsule);
     facts.dark = this.appearanceDark;
     this.systemBottom = facts.system_insets[2];
     gpuPageMeasured(this.page.token, JSON.stringify(facts), this.rect.x, this.rect.y);
@@ -910,7 +914,7 @@ export struct GpuPage {
       // A banner's plate runs to the screen's edge, its buttons above the bars and the
       // navigation indicator.
       .padding({ left: 16, right: 16, top: 16,
-        bottom: 16 + (recovery.retained ? px2vp(Math.max(this.chromeInsets[2], this.systemBottom)) : 0) })
+        bottom: 16 + (recovery.retained ? px2vp(Math.max(this.chrome.insets[2], this.systemBottom)) : 0) })
       .alignItems(HorizontalAlign.Center)
       .backgroundColor(this.recoveryPlate(recovery))
     }
@@ -920,8 +924,8 @@ export struct GpuPage {
     .backgroundColor(recovery.retained ? Color.Transparent : this.recoveryCanvas())
     .hitTestBehavior(recovery.retained ? HitTestMode.Transparent : HitTestMode.Default)
     .padding({
-      top: px2vp(this.chromeInsets[0]), right: px2vp(this.chromeInsets[1]),
-      bottom: recovery.retained ? 0 : px2vp(this.chromeInsets[2]), left: px2vp(this.chromeInsets[3]),
+      top: px2vp(this.chrome.insets[0]), right: px2vp(this.chrome.insets[1]),
+      bottom: recovery.retained ? 0 : px2vp(this.chrome.insets[2]), left: px2vp(this.chrome.insets[3]),
     })
     .onAppear(() => HostOverlays.show(this.recoverySource(recovery)))
     .onDisAppear(() => HostOverlays.drop(this.recoverySource(recovery)))
@@ -949,6 +953,12 @@ export struct GpuPage {
       : Math.min(this.pageHeight, px2vp(this.keyboardTop - this.rect.y));
   }
 
+  /** A large window is often typed in with no keyboard on screen, and its tab bar then stays over the page's end. */
+  private pasteRowTop(): number {
+    const bar = this.chrome.large ? px2vp(this.chrome.insets[2]) : 0;
+    return Math.min(this.openBottom(), this.pageHeight - bar) - MENU_HEIGHT;
+  }
+
   private pasteInRow(menu: GpuFrameTextMenu): boolean {
     return PasteEntry.place === PastePlace.ROW && menu.actions.indexOf(PASTE) >= 0;
   }
@@ -958,26 +968,28 @@ export struct GpuPage {
       && (action !== PASTE || PasteEntry.place === PastePlace.BAR));
   }
 
-  /** Above the selection, below it when the top inset leaves no room, over it when it fills the
-   *  page; kept on the page. */
+  private menuFrame(menu: GpuFrameTextMenu): number[] {
+    return menuFrame(menu.anchor[0] + menu.anchor[2] / 2, this.menuWidth, this.pageWidth,
+      px2vp(this.chrome.insets[3]), px2vp(this.chrome.insets[1]), this.chrome.large);
+  }
+
   private menuPosition(menu: GpuFrameTextMenu): Position {
-    const x = menu.anchor[0], y = menu.anchor[1], width = menu.anchor[2], height = menu.anchor[3];
-    const top = px2vp(this.chromeInsets[0]);
+    const y = menu.anchor[1], height = menu.anchor[3];
+    const top = px2vp(this.chrome.insets[0]);
     const above = y - MENU_GAP - MENU_HEIGHT;
-    const left = Math.min(Math.max(x + width / 2 - this.menuWidth / 2, MENU_SIDE),
-      Math.max(this.pageWidth - this.menuWidth - MENU_SIDE, MENU_SIDE));
+    const left = this.menuFrame(menu)[0];
     const below = y + height + MENU_GAP;
     const fits = below + MENU_HEIGHT <= this.openBottom();
     return { x: left, y: above >= top ? above : fits ? below : top + MENU_GAP };
   }
 
   private menuContains(menu: GpuFrameTextMenu, x: number, y: number): boolean {
-    if (this.pasteInRow(menu) && y >= this.openBottom() - MENU_HEIGHT) {
+    if (this.pasteInRow(menu) && y >= this.pasteRowTop()) {
       return true;
     }
     const at = this.menuPosition(menu);
     const left = Number(at.x), top = Number(at.y);
-    return x >= left && x <= left + this.menuWidth && y >= top && y <= top + MENU_HEIGHT;
+    return x >= left && x <= left + this.menuFrame(menu)[1] && y >= top && y <= top + MENU_HEIGHT;
   }
 
   private menuColor(): ResourceColor {
@@ -1019,11 +1031,12 @@ export struct GpuPage {
     .height(MENU_HEIGHT)
     .justifyContent(FlexAlign.End)
     .backgroundColor(this.menuColor())
-    .position({ x: 0, y: this.openBottom() - MENU_HEIGHT })
+    .padding({ left: px2vp(this.chrome.insets[3]), right: px2vp(this.chrome.insets[1]) })
+    .position({ x: 0, y: this.pasteRowTop() })
   }
 
   @Builder
-  textMenu(menu: GpuFrameTextMenu) {
+  private menuRow(menu: GpuFrameTextMenu) {
     Row() {
       ForEach(this.barActions(menu), (action: string) => {
         if (action === PASTE) {
@@ -1038,14 +1051,33 @@ export struct GpuPage {
         }
       }, (action: string) => action)
     }
+    .onAreaChange((_: Area, area: Area) => {
+      this.measuredActions = menu.actions.join();
+      this.menuWidth = Number(area.width);
+    })
+  }
+
+  @Builder
+  textMenu(menu: GpuFrameTextMenu) {
+    Stack() {
+      // The system may refuse Paste inside a clipped Scroll.
+      if (this.measuredActions === menu.actions.join() && this.menuWidth > this.menuFrame(menu)[1]) {
+        Scroll() {
+          this.menuRow(menu)
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .constraintSize({ maxWidth: this.menuFrame(menu)[1] })
+        .height(MENU_HEIGHT)
+      } else {
+        this.menuRow(menu)
+      }
+    }
     .height(MENU_HEIGHT)
     .borderRadius(MENU_HEIGHT / 2)
     .backgroundColor(this.menuColor())
     .shadow(ShadowStyle.OUTER_DEFAULT_SM)
     .position(this.menuPosition(menu))
-    .onAreaChange((_: Area, area: Area) => {
-      this.menuWidth = Number(area.width);
-    })
   }
 
   @Builder

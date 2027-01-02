@@ -258,6 +258,7 @@ export struct LxAppNavigation {
     LxApp.setNavigationInstance(this);
     LxAppNavigation.current = this;
     this.readSheetAvoidArea();
+    AsideRegionModel.watchWindow();
 
     if (LxApp.getInstance().getHomeAppId() !== null) {
       this.initializeLxApp();
@@ -1079,7 +1080,8 @@ export struct LxAppNavigation {
             closeCallback: 'navigation',
             navigationTrigger: 0,
             hidden: !this.guest(index).visible,
-            holdsSurfaceReports: this.sheetMoving(index)
+            holdsSurfaceReports: this.sheetMoving(index),
+            inSheet: this.guest(index).sheet
           })
           .width('100%')
           .height('100%')
@@ -1465,6 +1467,10 @@ export struct LxAppNavigation {
     }
     this.avoidAreaWindow = null;
     this.onAvoidAreaChange = null;
+    // A successor may already watch its own window.
+    if (LxAppNavigation.current === this) {
+      AsideRegionModel.unwatchWindow();
+    }
   }
 
   build() {

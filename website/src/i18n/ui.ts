@@ -124,7 +124,7 @@ export const ui = {
     shell: {
       title: 'The same app, from phone to desktop.',
       subtitle:
-        'Declare your tabs once. They sit at the bottom on a phone, float along the bottom or side on a large Android screen, and appear in the sidebar on desktop.',
+        'Declare your tabs once. They sit at the bottom on a phone, float along the bottom or side on a large Android or HarmonyOS screen, and appear in the sidebar on desktop.',
       deviceLabel: 'Device',
       rotate: 'Rotate',
       scenarioLabel: 'What is open',
@@ -457,7 +457,7 @@ export const ui = {
     shell: {
       title: '同一个应用，手机和桌面都能用',
       subtitle:
-        '标签页只需声明一次。手机上，标签在底部。安卓大屏上，标签栏悬浮在底部或侧边。到了桌面，标签会放进侧边栏。',
+        '标签页只需声明一次。手机上，标签在底部。安卓和 HarmonyOS 大屏上，标签栏悬浮在底部或侧边。到了桌面，标签会放进侧边栏。',
       deviceLabel: '设备',
       rotate: '旋转屏幕',
       scenarioLabel: '打开的内容',

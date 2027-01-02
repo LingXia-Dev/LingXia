@@ -78,8 +78,8 @@ than its host's maximum ([desktop-shell §1.2](desktop-shell.md)).
    is the icon rail. A `compact` desktop window always shows the rail. With a
    single main whose lxapp has no tab bar there is no sidebar.
 5. **App rail** (§4.2). Hosts that support it show it with several mains.
-6. **Tab bar** (§3.2). Android tablets and open foldables in `regular` use the floating bar
-   of §4.3. It lies at the bottom when H ≥ W and stands at the leading edge
+6. **Tab bar** (§3.2). Android and HarmonyOS tablets and open foldables in `regular` use the
+   floating bar of §4.3. It lies at the bottom when H ≥ W and stands at the leading edge
    when W > H. Fit the cells after choosing the direction. Phones always
    keep their bottom bar.
 7. **Status band** (§4.4). On Android a docked side panel calls for a band.
@@ -103,7 +103,7 @@ bar. An aside opens full screen over the main; `canDock` is false. Turned
 sideways (W = 852) the size class is `regular` and the projection is still the
 phone's.
 
-The Android examples below assume zero system insets and the default font size.
+The examples below are Android's and HarmonyOS's, with zero system insets and the default font size.
 
 **Tablet, 600 × 1000 dp, six tabs.** The window is `regular`. With one main
 the bottom bar has six 93 dp cells (560 ÷ 6 rounded down). The 566 dp
@@ -305,8 +305,8 @@ phone in the Runner floats the same capsule for immersive tabs.
 |---|---|
 | Desktop, expanded sidebar | Child rows under the lxapp's group header ([desktop-shell §1.2](desktop-shell.md)) |
 | Desktop, icon rail | A page panel that floats out from the lxapp's rail item ([desktop-shell §1.2](desktop-shell.md)) |
-| Touch host in `regular` | One floating bar on Android. See §4.3 for other hosts. |
-| Phone (`compact`) | The bottom tab bar, at the platform's bar height: five slots, the fifth becoming **More** beyond five. In `compact`, a tablet's bar shows all declared tabs. An `immersive` bar on a phone is a centred capsule instead: its cells share the width down to the 56 minimum, then fewer show and **More**, a popover anchored to its cell, takes the rest; its bottom gap overlaps the system's gesture area, 8 clear of a gesture handle, but clears navigation buttons, which keep a scrim; the soft keyboard hides it |
+| Touch host in `regular` | One floating bar on Android and HarmonyOS. See §4.3 for other hosts. |
+| Phone (`compact`) | The bottom tab bar, at the platform's bar height: five slots, the fifth becoming **More** beyond five. In `compact`, a tablet's strip shows all declared tabs. An `immersive` bar on a phone is a centred capsule instead: its cells share the width down to the 56 minimum, then fewer show and **More**, a popover anchored to its cell, takes the rest; its bottom gap overlaps the system's gesture area, 8 clear of a gesture handle, but clears navigation buttons, which keep a scrim; the soft keyboard hides it |
 | Inside an aside | A 28 pt row of page tabs under the navigation bar: icon and label, scrolling on overflow, a pop-up menu below 240 pt of width; the current tab in the selected colour over a 2 pt underline, without fill chips |
 
 On a desktop only the active main lxapp's group is expanded; switching mains
@@ -391,7 +391,7 @@ presented lxapp's tabs are in the touch tab bar, and asides are not mains.
 
 ### 4.3 Touch tab bar
 
-On Android, show one floating capsule on a tab page of the presented
+On Android and HarmonyOS, show one floating capsule on a tab page of the presented
 main. Choose the edge from the window dimensions before subtracting a
 side panel. Opening, closing or dragging the panel keeps the same edge.
 Lay out the bar and page in the same pass, including on rotation.
@@ -413,7 +413,7 @@ Lay out the bar and page in the same pass, including on rotation.
   or above a lying one. Keep it in the visible window.
 - Both directions share the capsule material and selection pill (§3.4).
   The pill and finger scrub follow the cell axis. Only a lying bar fades
-  the scroll at the bottom. TalkBack visits standing cells top to bottom
+  the scroll at the bottom. A screen reader visits standing cells top to bottom
   and announces each badge with its tab name.
 - The navigation bar and GPU page span the main. Both presentations
   give the page the whole strip as an inset, so a dialog and its scrim
@@ -426,8 +426,8 @@ Lay out the bar and page in the same pass, including on rotation.
   Keep the standing inset while typing and drop the bottom capsule's
   inset. Leaving the tab page or entering media full screen releases both.
 
-At the same window sizes HarmonyOS and the macOS Runner keep a full-width
-bottom strip, as does iPad for `standard`. The Windows Runner still floats
+At the same window sizes the macOS Runner keeps a full-width bottom strip,
+as does iPad for `standard`. The Windows Runner still floats
 a bottom pill for up to five tabs when H ≥ 1.2 × W. Otherwise it uses an
 80 dp side column, on the right unless a docked panel moves it to the left.
 

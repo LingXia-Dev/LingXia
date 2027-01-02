@@ -1,16 +1,18 @@
-import { i18n } from '@kit.LocalizationKit';
 import { LxAppDevice } from './APIs/LxAppDevice';
 import { accessibility } from '@kit.AccessibilityKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostOverlays } from './HostOverlays';
 import { LxLog } from '../app/LxLog';
-import { TabBarPosition, type TabBarItem, type TabBarState } from 'liblingxia.so';
+import { type TabBarItem, type TabBarState } from 'liblingxia.so';
 import { localizedString } from '../app/DisplayLanguageResources';
+import {
+  CAPSULE_HEIGHT, CAPSULE_MARGIN, CAPSULE_PADDING, STANDING_WIDTH, TabBarEdge, capsuleLength,
+  capsuleOcclusion, cellOf, cellRect
+} from './tabBarGeometry';
 
 // TabBar layout constants
 const TAB_BAR_HORIZONTAL_HEIGHT = 72;    // Horizontal TabBar default height
-const TAB_BAR_VERTICAL_WIDTH = 64;       // Vertical TabBar default width
 const TAB_BAR_BORDER_WIDTH = 0.5;        // TabBar border width
 const TAB_BAR_ITEM_SPACING = 16;         // TabBar item spacing
 const TAB_BAR_ITEM_PADDING = 4;          // TabBar item internal padding
@@ -20,26 +22,27 @@ const TAB_BAR_PADDING_HORIZONTAL_TOP = 8;
 const TAB_BAR_PADDING_HORIZONTAL_BOTTOM = 12;
 const TAB_BAR_PADDING_HORIZONTAL_LEFT = 16;
 const TAB_BAR_PADDING_HORIZONTAL_RIGHT = 16;
-const TAB_BAR_PADDING_VERTICAL_TOP = 20;     // includes status bar space
-const TAB_BAR_PADDING_VERTICAL_BOTTOM = 8;
-const TAB_BAR_PADDING_VERTICAL_LEFT = 8;
-const TAB_BAR_PADDING_VERTICAL_RIGHT = 8;
 
 // TabBar icon and text constants
 const TAB_BAR_ITEM_ICON_SIZE = 24;                    // Tab icon size
 const TAB_BAR_ITEM_ICON_CONTAINER_SIZE = 32;          // Badge anchor; never constrains label width
 const TAB_BAR_ITEM_CONTENT_HEIGHT = 56;
-const TAB_BAR_ITEM_TEXT_SIZE_HORIZONTAL = 10;         // Match the iOS compact strip and overflow labels
-const TAB_BAR_ITEM_TEXT_SIZE_VERTICAL = 10;           // Tab text font size - vertical layout
+const TAB_BAR_ITEM_TEXT_SIZE = 10;                    // Match the iOS compact strip and overflow labels
+// Large text stops growing where a cell would cut it.
+const TAB_BAR_ITEM_TEXT_MAX_SCALE = 1.6;
+const TAB_BAR_LARGE_TEXT_SIZE = 11;
+const TAB_BAR_LARGE_TEXT_MAX_SCALE = 16 / 11;
+const TAB_BAR_LARGE_LABEL_ONLY_MAX_SCALE = 22 / 13;
 const TAB_BAR_ITEM_ICON_TEXT_SPACING = 4;             // Icon to text spacing
 const TAB_BAR_NEUTRAL_ICON_TEXT_SPACING = 3;
 
 // Badge configuration
 const TAB_BAR_ITEM_BADGE_FONT_SIZE = 10;
-const TAB_BAR_ITEM_BADGE_BORDER_RADIUS = 8;
-const TAB_BAR_ITEM_BADGE_PADDING = 6;
 const TAB_BAR_ITEM_BADGE_HEIGHT = 16;
-const TAB_BAR_ITEM_BADGE_VERTICAL_PADDING = 2;
+// From 10 past the icon's right edge inwards, this stays inside the narrowest cell.
+const TAB_BAR_BADGE_MAX_WIDTH = 50;
+const TAB_BAR_BADGE_MAX_SCALE = 1.4;
+const TAB_BAR_BADGE_RADIUS = 10;
 const TAB_BAR_ITEM_BADGE_POSITION_X = 24;
 const TAB_BAR_ITEM_BADGE_POSITION_Y = -8;
 
@@ -62,8 +65,7 @@ const TAB_BAR_OVERFLOW_HORIZONTAL_MARGIN = 12;
 const TAB_BAR_OVERFLOW_BOTTOM_GAP = 8;
 
 // Text max lines
-const TAB_BAR_ITEM_TEXT_MAX_LINES_VERTICAL = 2;
-const TAB_BAR_ITEM_TEXT_MAX_LINES_HORIZONTAL = 1;
+const TAB_BAR_ITEM_TEXT_MAX_LINES = 1;
 
 // Common colors
 const COLOR_WHITE = '#ffffff';
@@ -79,40 +81,22 @@ const TEXT_SHADOW_RADIUS = 1;
 const TEXT_SHADOW_OFFSET_X = 0;
 const TEXT_SHADOW_OFFSET_Y = 1;
 
-// System constants
-const SYSTEM_SAFE_AREA_BOTTOM = 24;  // Safe area bottom extra spacing
-// How far the item content may dip into the home-indicator gesture zone (vp).
-// The zone's tap-eating region starts below its top edge, so a small overlap
-// is safe and keeps the bar visually snug to the screen bottom.
-const TAB_BAR_GESTURE_ZONE_OVERLAP = 6;
-
 /**
  * Bottom padding of a horizontal TabBar. The home-indicator inset keeps
  * icons/labels above the gesture zone (which eats taps) and REPLACES the
  * regular bottom padding rather than adding to it, so the bar grows only by
  * what the gesture zone actually requires.
  */
-export function tabBarBottomPadding(bottomInset: number, transparent: boolean): number {
-  // The gesture zone only eats taps in its lower part; overlapping it a
-  // little keeps the items visually anchored to the bottom.
-  const inset = Math.max(0, bottomInset - TAB_BAR_GESTURE_ZONE_OVERLAP);
+export function tabBarBottomPadding(bottomClearance: number, transparent: boolean): number {
   if (transparent) {
-    return inset;
+    return bottomClearance;
   }
-  return Math.max(TAB_BAR_PADDING_HORIZONTAL_BOTTOM, inset);
+  return Math.max(TAB_BAR_PADDING_HORIZONTAL_BOTTOM, bottomClearance);
 }
 
-// A phone's immersive bar: a centred pill of cells, a margin clear of the screen's sides.
-export const TAB_BAR_CAPSULE_HEIGHT = 64;
-const TAB_BAR_CAPSULE_MIN_CELL = 56;
-const TAB_BAR_CAPSULE_MAX_CELL = 96;
-export const TAB_BAR_CAPSULE_PADDING = 4;
-const TAB_BAR_CAPSULE_SIDE_MARGIN = 16;
-// Clearance kept above the capsule, part of the strip the bar stands in.
-export const TAB_BAR_CAPSULE_MARGIN = 12;
 const TAB_BAR_CAPSULE_LINE_WIDTH = 0.5;
 // The selection pill sits inside the capsule's padding, concentric with it.
-const TAB_BAR_PILL_HEIGHT = TAB_BAR_CAPSULE_HEIGHT - 2 * TAB_BAR_CAPSULE_PADDING;
+const TAB_BAR_PILL_HEIGHT = CAPSULE_HEIGHT - 2 * CAPSULE_PADDING;
 const TAB_BAR_PILL_RADIUS = TAB_BAR_PILL_HEIGHT / 2;
 // The selection shades the glass: `text` at 12% in light, black at 24% in dark.
 const PILL_ALPHA_LIGHT = 0x1F;
@@ -125,43 +109,14 @@ const MORE_POPOVER_ROW = 48;
 const MORE_POPOVER_PADDING = 4;
 const MORE_POPOVER_ROW_PILL_RADIUS = 20;
 const MORE_POPOVER_GAP = 8;
-
-/** A capsule's gap to the screen's bottom edge: it overlaps the gesture zone, whose lower part alone eats taps. */
-export function capsuleBottomGap(bottomInset: number): number {
-  return Math.max(TAB_BAR_CAPSULE_MARGIN, bottomInset - TAB_BAR_GESTURE_ZONE_OVERLAP);
-}
-
-/** From the capsule's top edge to the screen's bottom edge. */
-export function capsuleOcclusion(bottomInset: number): number {
-  return TAB_BAR_CAPSULE_HEIGHT + capsuleBottomGap(bottomInset);
-}
-
-/**
- * Cell width and first folded item of a capsule on a screen `widthVp` wide. Cells narrower than
- * the minimum fold into "more", which takes the last cell; the shown cells then share the room.
- * `overflowStart` is the runtime's fold, -1 for none.
- */
-export function capsuleCells(widthVp: number, items: number, overflowStart: number, textScale: number = 1): number[] {
-  const room = widthVp - 2 * TAB_BAR_CAPSULE_SIDE_MARGIN - 2 * TAB_BAR_CAPSULE_PADDING;
-  const slots = overflowStart >= 0 && overflowStart < items ? overflowStart + 1 : items;
-  const minimum = Math.min(TAB_BAR_CAPSULE_MAX_CELL, TAB_BAR_CAPSULE_MIN_CELL * Math.max(1, textScale));
-  const fits = Math.max(2, Math.floor(room / minimum));
-  const shown = Math.max(1, Math.min(slots, fits));
-  const cell = Math.min(TAB_BAR_CAPSULE_MAX_CELL, Math.max(TAB_BAR_CAPSULE_MIN_CELL, Math.floor(room / shown)));
-  return [cell, shown < items ? shown - 1 : -1];
-}
-
-/** The capsule's width: its cells, "more" included, and its padding. */
-export function capsulePillWidth(widthVp: number, items: number, overflowStart: number, textScale: number = 1): number {
-  const layout = capsuleCells(widthVp, items, overflowStart, textScale);
-  const slots = layout[1] >= 0 ? layout[1] + 1 : items;
-  return slots * layout[0] + 2 * TAB_BAR_CAPSULE_PADDING;
-}
+const MORE_POPOVER_WIDTH = 232;
+/** Kept clear above the popover. */
+const MORE_POPOVER_TOP_CLEARANCE = 48;
 
 /** Height a horizontal TabBar grows beyond its configured dimension. */
-export function tabBarExtraBottomHeight(bottomInset: number, transparent: boolean): number {
+export function tabBarExtraBottomHeight(bottomClearance: number, transparent: boolean): number {
   const base = transparent ? 0 : TAB_BAR_PADDING_HORIZONTAL_BOTTOM;
-  return Math.max(0, tabBarBottomPadding(bottomInset, transparent) - base);
+  return Math.max(0, tabBarBottomPadding(bottomClearance, transparent) - base);
 }
 
 const DOMAIN = 0x0000;
@@ -179,9 +134,7 @@ export struct TabBar {
   // A transparent/immersive bar has no plate to lend the overflow panel.
   // In that case, mirror the page canvas just like the Apple hosts do.
   @Prop pageCanvasColor: ResourceColor = '#FFFFFF';
-  // Bottom system-gesture inset (vp): the home-indicator zone swallows taps,
-  // so the strip grows and the items sit above it.
-  @Prop bottomInset: number = 0;
+  @Prop bottomClearance: number = 0;
   // A GPU page's open dialog lies over the bar: automation no longer reaches it, and its items
   // take no touches, which belong to the page.
   @Prop @Watch('coveredChanged') covered: boolean = false;
@@ -191,14 +144,27 @@ export struct TabBar {
   @Prop themeMuted: number = 0;
   @Prop themeAccent: number = 0;
   @Prop themeLine: number = 0;
-  /** Screen width (vp) a phone capsule centres in; 0 keeps the strip. */
-  @Prop @Watch('capsuleSizeChanged') capsuleWidth: number = 0;
+  /** One capsule instead of the full-width strip: how it lies, its cell and its first folded item, as `fitTabBar` gives them. */
+  @Prop @Watch('capsuleChanged') floating: boolean = false;
+  @Prop @Watch('capsuleChanged') edge: TabBarEdge = 'bottom';
+  @Prop @Watch('capsuleChanged') cell: number = 0;
+  @Prop @Watch('capsuleChanged') fold: number = -1;
+  /** A lying capsule's gap to the screen's bottom edge. */
+  @Prop bottomGap: number = 0;
+  /** The width a capsule is fitted to, 0 for a strip, and the text's scale: a change of either ends what a finger or "more" holds open. */
+  @Prop @Watch('capsuleChanged') roomWidth: number = 0;
+  @Prop @Watch('capsuleChanged') textScale: number = 1;
+  /** A standing capsule's top in the window. */
+  @Prop capsuleTop: number = 0;
+  /** A regular window on a large screen. */
+  @Prop large: boolean = false;
+  /** The cells run from the right. */
+  @Prop rtl: boolean = false;
   /** The keyboard hides a capsule. */
   @Prop @Watch('keyboardChanged') keyboardUp: boolean = false;
   @Prop viewportHeight: number = 0;
   @Prop lensSlot: number = -1;
   onLensTarget?: (slot: number, duration: number) => void;
-  @Prop @Watch('capsuleSizeChanged') textScale: number = 1;
   @State private reducedMotion: boolean = false;
   private onMotionChanged: (reduced: boolean) => void = (reduced: boolean): void => {
     this.reducedMotion = reduced;
@@ -232,7 +198,8 @@ export struct TabBar {
     } catch (_) {
       // Before API 23 the setting is unavailable.
     }
-    hilog.info(DOMAIN, TAG, `TabBar created: ${this.tabbar.items.length} items, vertical: ${this.isVertical()}, transparent: ${this.isTransparent()}, refreshKey: ${this.refreshKey}`);
+    hilog.info(DOMAIN, TAG, `TabBar created: ${this.tabbar.items.length} items, floating: ${this.floating}, edge: ${this.edge}, transparent: ${this.isTransparent()}, refreshKey: ${this.refreshKey}`);
+    this.standingSource = this.isStanding() ? '-standing' : '';
     this.coveredChanged();
   }
 
@@ -245,9 +212,12 @@ export struct TabBar {
     HostOverlays.drop(this.chromeSource());
   }
 
+  // A turn mounts the new bar before the old one leaves, so each drops its own items.
+  private standingSource: string = '';
+
   /** The items as automation reads them: tab chrome a window tap presses. */
   private chromeSource(): string {
-    return `tabbar-${this.appId}-${this.refreshKey}`;
+    return `tabbar-${this.appId}-${this.refreshKey}${this.standingSource}`;
   }
 
   private pickItem(item: TabBarItem): void {
@@ -260,7 +230,7 @@ export struct TabBar {
     this.onLensTarget?.(this.isCapsule() ? this.selectedSlot() : -1, this.motionDuration(duration));
   }
 
-  capsuleSizeChanged(): void {
+  capsuleChanged(): void {
     this.preview = -1;
     this.scrubSlot = -1;
     this.reportLens(0);
@@ -274,6 +244,16 @@ export struct TabBar {
       this.moreVisible = false;
       this.pressedSlot = -1;
     }
+    this.reportChrome();
+  }
+
+  /** Automation presses only what a finger could. */
+  private reportChrome(): void {
+    if (this.covered || this.keyboardUp) {
+      HostOverlays.hide(this.chromeSource());
+    } else {
+      HostOverlays.show(this.chromeSource());
+    }
   }
 
   moreChanged(): void {
@@ -285,10 +265,8 @@ export struct TabBar {
     if (this.covered) {
       this.finishScrub(false);
       this.moreVisible = false;
-      HostOverlays.hide(this.chromeSource());
-    } else {
-      HostOverlays.show(this.chromeSource());
     }
+    this.reportChrome();
   }
 
   build() {
@@ -300,9 +278,7 @@ export struct TabBar {
     // refreshKey is part of the identity so a rust text patch remounts the
     // strip. ForEach keyed only by index keeps the previous labels.
     Stack() {
-      if (this.isVertical()) {
-        this.buildVerticalTabBar();
-      } else if (this.isCapsule()) {
+      if (this.isCapsule()) {
         this.buildCapsuleTabBar();
       } else {
         this.buildHorizontalTabBar();
@@ -311,8 +287,8 @@ export struct TabBar {
     .key(`tabbar-${this.refreshKey}`)
     .onAppear(() => this.reportLens(230))
     // A capsule's root hugs the capsule, so touches beside it reach the page.
-    .width(this.isVertical() ? this.getTabBarSize() : (this.isCapsule() ? this.capsuleRowWidth() : '100%'))
-    .height(this.isVertical() ? '100%' : this.horizontalHeight())
+    .width(this.isCapsule() ? this.capsuleWidth() : '100%')
+    .height(this.barHeight())
   }
 
   private motionDuration(ms: number): number {
@@ -324,7 +300,7 @@ export struct TabBar {
     if (fold >= 0 && this.isMoreSelected()) {
       return fold;
     }
-    return this.tabbar.items.findIndex((item: TabBarItem) => item.index === this.tabbar.selectedIndex);
+    return cellOf(this.tabbar.items.findIndex((item: TabBarItem) => item.index === this.tabbar.selectedIndex), fold);
   }
 
   private moreDescription(): string {
@@ -378,21 +354,19 @@ export struct TabBar {
       this.finishScrub(false);
       return;
     }
-    const width = this.capsuleRowWidth();
-    const cell = this.capsuleLayout()[0];
-    if (cell <= 0) {
+    const length = this.capsuleSpan();
+    if (this.cell <= 0) {
       return;
     }
-    const x = i18n.isRTL(i18n.System.getSystemLanguage()) ? width - point.localX : point.localX;
-    const fold = this.overflowStart();
-    const last = fold < 0 ? this.tabbar.items.length - 1 : fold;
-    const pos = Math.max(0, Math.min(last, (x - TAB_BAR_CAPSULE_PADDING) / cell - 0.5));
+    const along = this.isStanding() ? point.localY : (this.rtl ? length - point.localX : point.localX);
+    const across = this.isStanding() ? point.localX : point.localY;
+    const pos = Math.max(0, Math.min(this.slots() - 1, (along - CAPSULE_PADDING) / this.cell - 0.5));
     const slot = Math.round(pos);
     if (this.preview >= 0 && this.preview !== slot) {
       LxAppDevice.haptics('selection');
     }
-    this.preview = x >= -12 && x <= width + 12 && point.localY >= -12 &&
-      point.localY <= TAB_BAR_CAPSULE_HEIGHT + 12 ? slot : -1;
+    this.preview = along >= -12 && along <= length + 12 && across >= -12 &&
+      across <= (this.isStanding() ? STANDING_WIDTH : CAPSULE_HEIGHT) + 12 ? slot : -1;
     this.pressedSlot = this.preview;
     this.scrubSlot = slot;
     this.onLensTarget?.(this.reducedMotion ? slot : pos, 0);
@@ -419,32 +393,39 @@ export struct TabBar {
       Stack() {
         if (this.selectedSlot() >= 0) {
           Row()
-            .width(this.capsuleLayout()[0])
-            .height(TAB_BAR_PILL_HEIGHT)
-            .borderRadius(TAB_BAR_PILL_RADIUS)
+            .width(this.isStanding() ? STANDING_WIDTH - 2 * CAPSULE_PADDING : this.cell)
+            .height(this.isStanding() ? this.cell : TAB_BAR_PILL_HEIGHT)
+            .borderRadius(this.isStanding() ? Math.min(TAB_BAR_PILL_RADIUS, this.cell / 2) : TAB_BAR_PILL_RADIUS)
             .backgroundColor(this.pillColor())
             .border({ width: '1px', color: '#2EFFFFFF' })
-            .position({ start: LengthMetrics.vp(TAB_BAR_CAPSULE_PADDING + (this.lensSlot < 0 ? this.selectedSlot() : this.lensSlot) * this.capsuleLayout()[0]),
-              top: LengthMetrics.vp(TAB_BAR_CAPSULE_PADDING) })
+            .position(this.pillPlace())
             .hitTestBehavior(HitTestMode.None)
             .accessibilityLevel('no')
         }
-        Row() {
-          this.buildCenteredHorizontalLayout()
+        if (this.isStanding()) {
+          Column() {
+            this.buildCells()
+          }
+          .width(STANDING_WIDTH - 2 * CAPSULE_PADDING)
+          .height(this.capsuleSpan() - 2 * CAPSULE_PADDING)
+        } else {
+          Row() {
+            this.buildCells()
+          }
+          .direction(this.cellDirection())
+          .width(this.capsuleSpan() - 2 * CAPSULE_PADDING)
+          .height(TAB_BAR_PILL_HEIGHT)
         }
-        .width(this.capsuleRowWidth() - 2 * TAB_BAR_CAPSULE_PADDING)
-        .height(TAB_BAR_PILL_HEIGHT)
       }
-      .width(this.capsuleRowWidth())
-      .height(TAB_BAR_CAPSULE_HEIGHT)
-      .borderRadius(TAB_BAR_CAPSULE_HEIGHT / 2)
-      // Over a GPU page the page draws the plate itself, blurred, in this shape.
-      .backgroundColor(this.glassInk() ?
-        (this.awaitingFrame ? (this.themeBar | 0xFF000000) >>> 0 : COLOR_TRANSPARENT) : this.plateColor)
-      .border(this.glassInk() ? { width: 0 } : { width: TAB_BAR_CAPSULE_LINE_WIDTH, color: this.edgeColor })
+      .width(this.capsuleWidth())
+      .height(this.isStanding() ? this.capsuleSpan() : CAPSULE_HEIGHT)
+      .borderRadius((this.isStanding() ? STANDING_WIDTH : CAPSULE_HEIGHT) / 2)
+      .backgroundColor(this.capsulePlate())
+      .border(this.glassInk() ? { width: 0 } :
+        { width: TAB_BAR_CAPSULE_LINE_WIDTH, color: this.isTransparent() ? this.edgeColor : this.getBorderColor() })
       .shadow(this.glassInk() ? { radius: 0, color: COLOR_TRANSPARENT } :
         { radius: 16, color: '#1A000000', offsetX: 0, offsetY: 4 })
-      .priorityGesture(PanGesture({ direction: PanDirection.Horizontal, fingers: 1, distance: 8 })
+      .priorityGesture(PanGesture({ direction: this.isStanding() ? PanDirection.Vertical : PanDirection.Horizontal, fingers: 1, distance: 8 })
         .onActionStart((event: GestureEvent) => this.scrub(event))
         .onActionUpdate((event: GestureEvent) => this.scrub(event))
         .onActionEnd((event: GestureEvent) => {
@@ -457,13 +438,13 @@ export struct TabBar {
       .visibility(this.keyboardUp ? Visibility.Hidden : Visibility.Visible)
       .bindPopup(this.moreVisible, {
         builder: this.buildMorePopover,
-        placement: Placement.TopRight,
+        placement: this.popoverPlacement(),
         enableArrow: false,
         targetSpace: MORE_POPOVER_GAP,
         popupColor: this.plateColor,
         backgroundBlurStyle: BlurStyle.NONE,
         radius: MORE_POPOVER_RADIUS,
-        width: this.capsuleRowWidth(),
+        width: this.popoverWidth(),
         shadow: { radius: 16, color: '#1A000000', offsetX: 0, offsetY: 4 },
         onStateChange: (event: PopupStateChangeParam): void => {
           if (!event.isVisible) {
@@ -473,8 +454,8 @@ export struct TabBar {
       })
     }
     .width('100%')
-    .height(this.horizontalHeight())
-    .padding({ top: TAB_BAR_CAPSULE_MARGIN })
+    .height(this.barHeight())
+    .padding({ top: this.isStanding() ? 0 : CAPSULE_MARGIN })
     .alignItems(HorizontalAlign.Center)
     .justifyContent(FlexAlign.Start)
   }
@@ -491,7 +472,7 @@ export struct TabBar {
       .width('100%')
     }
     .constraintSize({ maxHeight: Math.max(MORE_POPOVER_ROW + 2 * MORE_POPOVER_PADDING,
-      this.viewportHeight - this.horizontalHeight() - MORE_POPOVER_GAP - 48) })
+      this.popoverBottom() - MORE_POPOVER_TOP_CLEARANCE) })
     .onAreaChange((_: Area, area: Area) => {
       const selected = this.overflowIndices().findIndex((index: number) =>
         this.tabbar.items[index].index === this.tabbar.selectedIndex);
@@ -512,26 +493,12 @@ export struct TabBar {
       Text(this.iconShown(item) || item.text ? item.text : this.monogram(item))
         .layoutWeight(1)
         .fontSize(15)
-        .maxFontScale(1.6)
+        .maxFontScale(TAB_BAR_ITEM_TEXT_MAX_SCALE)
         .fontWeight(item.index === this.tabbar.selectedIndex ? 600 : FontWeight.Medium)
         .fontColor(this.toResourceColor(this.plateInkArgb(item.index === this.tabbar.selectedIndex)))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (item.badge) {
-        Text(item.badge)
-          .fontSize(TAB_BAR_ITEM_BADGE_FONT_SIZE)
-          .fontColor(COLOR_WHITE)
-          .backgroundColor(COLOR_BADGE_RED)
-          .borderRadius(TAB_BAR_ITEM_BADGE_BORDER_RADIUS)
-          .padding({ left: TAB_BAR_ITEM_BADGE_PADDING, right: TAB_BAR_ITEM_BADGE_PADDING })
-          .height(TAB_BAR_ITEM_BADGE_HEIGHT)
-          .maxLines(1)
-      } else if (item.hasRedDot) {
-        Circle()
-          .width(TAB_BAR_ITEM_RED_DOT_SIZE)
-          .height(TAB_BAR_ITEM_RED_DOT_SIZE)
-          .fill(COLOR_RED_DOT)
-      }
+      this.buildBadge(item)
     }
     .width('100%')
     .height(MORE_POPOVER_ROW)
@@ -550,49 +517,85 @@ export struct TabBar {
   }
 
   private isCapsule(): boolean {
-    return this.capsuleWidth > 0 && !this.isVertical();
+    return this.floating;
   }
 
-  /** [cell width, first folded item] of the capsule. */
-  private capsuleLayout(): number[] {
-    return capsuleCells(this.capsuleWidth, this.tabbar.items.length, this.tabbar.overflowStartIndex ?? -1, this.textScale);
+  private isStanding(): boolean {
+    return this.floating && this.edge !== 'bottom';
   }
 
-  private capsuleRowWidth(): number {
-    return capsulePillWidth(this.capsuleWidth, this.tabbar.items.length, this.tabbar.overflowStartIndex ?? -1, this.textScale);
+  /** Cells in the capsule, "more" included. */
+  private slots(): number {
+    const fold = this.overflowStart();
+    return fold < 0 ? this.tabbar.items.length : fold + 1;
   }
 
-  /** A horizontal bar's whole height, the system area below it included. */
-  private horizontalHeight(): number {
-    return this.isCapsule()
-      ? TAB_BAR_CAPSULE_MARGIN + capsuleOcclusion(this.bottomInset)
+  /** The capsule's extent along its cells. */
+  private capsuleSpan(): number {
+    return capsuleLength(this.cell, this.slots());
+  }
+
+  private capsuleWidth(): number {
+    return this.isStanding() ? STANDING_WIDTH : this.capsuleSpan();
+  }
+
+  /** The bar's whole height: a standing capsule's own, else down to the screen's edge. */
+  private barHeight(): number {
+    if (this.isStanding()) {
+      return this.capsuleSpan();
+    }
+    return this.isCapsule() ? CAPSULE_MARGIN + capsuleOcclusion(this.bottomGap)
       : this.getTabBarSize() + this.extraBottomHeight();
   }
 
-  @Builder
-  private buildVerticalTabBar() {
-    Column() {
-      this.buildCenteredVerticalLayout()
+  private pillPlace(): Position | LocalizedEdges {
+    const slot = this.lensSlot < 0 ? this.selectedSlot() : this.lensSlot;
+    if (this.large) {
+      const box = cellRect(this.edge, this.cell, this.slots(), slot, this.rtl);
+      const at: Position = { x: box[0], y: box[1] };
+      return at;
     }
-    .width(this.getTabBarSize())
-    .height('100%')
-    .backgroundColor(this.getBackgroundColor())
-    .justifyContent(FlexAlign.SpaceEvenly)
-    .alignItems(HorizontalAlign.Center)
-    .padding({
-      top: TAB_BAR_PADDING_VERTICAL_TOP,
-      bottom: TAB_BAR_PADDING_VERTICAL_BOTTOM + this.bottomInset,
-      left: TAB_BAR_PADDING_VERTICAL_LEFT,
-      right: TAB_BAR_PADDING_VERTICAL_RIGHT
-    })
-      .border(this.getVerticalBorder())
-      .linearGradient(this.getVerticalGradient())
+    const along: LocalizedEdges = {
+      start: LengthMetrics.vp(CAPSULE_PADDING + slot * this.cell), top: LengthMetrics.vp(CAPSULE_PADDING)
+    };
+    return along;
+  }
+
+  private cellDirection(): Direction {
+    return !this.large ? Direction.Auto : (this.rtl ? Direction.Rtl : Direction.Ltr);
+  }
+
+  private capsulePlate(): ResourceColor {
+    if (this.glassInk()) {
+      // Over a GPU page the page draws the plate itself, blurred, in this shape.
+      return this.awaitingFrame ? (this.themeBar | 0xFF000000) >>> 0 : COLOR_TRANSPARENT;
+    }
+    return this.isTransparent() ? this.plateColor : this.toResourceColor((this.backgroundArgb() | 0xFF000000) >>> 0);
+  }
+
+  private popoverPlacement(): Placement {
+    if (this.isStanding()) {
+      return this.edge === 'left' ? Placement.RightBottom : Placement.LeftBottom;
+    }
+    return this.large && this.rtl ? Placement.TopLeft : Placement.TopRight;
+  }
+
+  private popoverWidth(): number {
+    if (this.isStanding()) {
+      return MORE_POPOVER_WIDTH;
+    }
+    return this.large ? Math.min(MORE_POPOVER_WIDTH, this.capsuleSpan()) : this.capsuleSpan();
+  }
+
+  /** The popover's bottom edge in the window. */
+  private popoverBottom(): number {
+    return this.isStanding() ? this.capsuleTop + this.capsuleSpan() : this.viewportHeight - this.barHeight() - MORE_POPOVER_GAP;
   }
 
   @Builder
   private buildHorizontalTabBar() {
     Row() {
-      this.buildCenteredHorizontalLayout()
+      this.buildCells()
     }
     .width('100%')
     .height(this.getTabBarSize() + this.extraBottomHeight())
@@ -600,8 +603,7 @@ export struct TabBar {
     .justifyContent(FlexAlign.SpaceEvenly)
     .alignItems(VerticalAlign.Center)
     .padding(this.getHorizontalPadding())
-      .border(this.getHorizontalBorder())
-      .linearGradient(this.getHorizontalGradient())
+    .border(this.getHorizontalBorder())
   }
 
   @Builder
@@ -618,7 +620,7 @@ export struct TabBar {
                 .fill(this.getSelectedPlateColor())
             }
             this.buildIcon(item, index, this.barItemArgb(this.lit(index, this.isDirectItemSelected(item))))
-            this.buildBadge(item, true)
+            this.buildCornerBadge(item, true)
           }
           .width(TAB_BAR_ITEM_ICON_CONTAINER_SIZE)
           .height(this.neutralSelection() ? TAB_BAR_ITEM_ICON_SIZE : TAB_BAR_ITEM_ICON_CONTAINER_SIZE)
@@ -626,12 +628,12 @@ export struct TabBar {
           if (item.text) {
             Text(item.text)
               .width('100%')
-              .fontSize(this.isVertical() ? TAB_BAR_ITEM_TEXT_SIZE_VERTICAL : TAB_BAR_ITEM_TEXT_SIZE_HORIZONTAL)
-              .maxFontScale(1.6)
+              .fontSize(this.labelSize())
+              .maxFontScale(this.labelMaxScale())
               .fontColor(this.toResourceColor(this.barItemArgb(this.lit(index, this.isDirectItemSelected(item)))))
               .margin({ top: this.neutralSelection() ? TAB_BAR_NEUTRAL_ICON_TEXT_SPACING : TAB_BAR_ITEM_ICON_TEXT_SPACING })
               .fontWeight(this.barLabelWeight(this.lit(index, this.isDirectItemSelected(item))))
-              .maxLines(this.isVertical() ? TAB_BAR_ITEM_TEXT_MAX_LINES_VERTICAL : TAB_BAR_ITEM_TEXT_MAX_LINES_HORIZONTAL)
+              .maxLines(TAB_BAR_ITEM_TEXT_MAX_LINES)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .textAlign(TextAlign.Center)
               .textShadow(this.labelShadowed() ? {
@@ -646,13 +648,13 @@ export struct TabBar {
           Stack() {
             Text(item.text ? item.text : this.monogram(item))
               .fontSize(item.text ? TAB_BAR_LABEL_ONLY_SIZE : TAB_BAR_MONOGRAM_SIZE)
-              .maxFontScale(1.6)
+              .maxFontScale(this.large && item.text ? TAB_BAR_LARGE_LABEL_ONLY_MAX_SCALE : TAB_BAR_ITEM_TEXT_MAX_SCALE)
               .fontColor(this.toResourceColor(this.barItemArgb(this.lit(index, this.isDirectItemSelected(item)))))
               .fontWeight(item.text ? this.barLabelWeight(this.lit(index, this.isDirectItemSelected(item))) : 600)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .textAlign(TextAlign.Center)
-            this.buildBadge(item, false)
+            this.buildCornerBadge(item, false)
           }
           .constraintSize({ maxWidth: '100%' })
         }
@@ -660,7 +662,7 @@ export struct TabBar {
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       .width('100%')
-      .height(this.isVertical() ? undefined : TAB_BAR_ITEM_CONTENT_HEIGHT)
+      .height(this.isStanding() ? '100%' : TAB_BAR_ITEM_CONTENT_HEIGHT)
       .constraintSize({ maxWidth: this.neutralSelection() ? 10000 : 80 })
       .padding({
         left: this.neutralSelection() ? 4 : 0,
@@ -676,8 +678,8 @@ export struct TabBar {
     .alignItems(HorizontalAlign.Center)
     // Each item gets equal weight to distribute space
     .layoutWeight(1)
-    .width(this.isVertical() ? '100%' : undefined)
-    .height(this.isVertical() ? undefined : '100%')
+    .width(this.isStanding() ? '100%' : undefined)
+    .height(this.isStanding() ? undefined : '100%')
     .padding({
       left: this.neutralSelection() ? 0 : 2,
       right: this.neutralSelection() ? 0 : 2,
@@ -686,6 +688,12 @@ export struct TabBar {
     })
     .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource(), `item-${index}`, (): string => item.text,
       'tab', area, (): void => this.pickItem(item), 'tabBar', (): boolean => this.isDirectItemSelected(item)))
+    // A repainted cell leaves too, after its replacement took the name; only a folded one is gone.
+    .onDisAppear(() => {
+      if (this.stripIndices().indexOf(index) < 0) {
+        HostOverlays.forget(this.chromeSource(), `item-${index}`);
+      }
+    })
     .accessibilityGroup(true)
     .accessibilitySelected(this.isDirectItemSelected(item))
     .accessibilityText(this.spoken(item))
@@ -727,57 +735,69 @@ export struct TabBar {
     }
   }
 
-  /** Badge text or a red dot, at the icon slot's corner or (`onIcon` false) the label's. */
   @Builder
-  buildBadge(item: TabBarItem, onIcon: boolean) {
+  buildBadge(item: TabBarItem) {
     if (item.badge) {
       Text(item.badge)
         .fontSize(TAB_BAR_ITEM_BADGE_FONT_SIZE)
+        .maxFontScale(TAB_BAR_BADGE_MAX_SCALE)
         .fontColor(COLOR_WHITE)
         .backgroundColor(COLOR_BADGE_RED)
-        .borderRadius(TAB_BAR_ITEM_BADGE_BORDER_RADIUS)
-        .padding({
-          left: TAB_BAR_ITEM_BADGE_PADDING,
-          right: TAB_BAR_ITEM_BADGE_PADDING,
-          top: TAB_BAR_ITEM_BADGE_VERTICAL_PADDING,
-          bottom: TAB_BAR_ITEM_BADGE_VERTICAL_PADDING
-        })
+        .borderRadius(TAB_BAR_BADGE_RADIUS)
+        .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+        .constraintSize({ minWidth: TAB_BAR_ITEM_BADGE_HEIGHT, minHeight: TAB_BAR_ITEM_BADGE_HEIGHT, maxWidth: TAB_BAR_BADGE_MAX_WIDTH })
         .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.None })
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(TextAlign.Center)
-        .position(this.badgeAt(onIcon, TAB_BAR_ITEM_BADGE_POSITION_X, TAB_BAR_ITEM_BADGE_POSITION_Y))
-        .zIndex(1)
-        .height(TAB_BAR_ITEM_BADGE_HEIGHT)
     } else if (item.hasRedDot) {
       Circle()
         .width(TAB_BAR_ITEM_RED_DOT_SIZE)
         .height(TAB_BAR_ITEM_RED_DOT_SIZE)
         .fill(COLOR_RED_DOT)
-        .position(this.badgeAt(onIcon, TAB_BAR_ITEM_RED_DOT_POSITION_X, TAB_BAR_ITEM_RED_DOT_POSITION_Y))
-        .zIndex(1)
     }
+  }
+
+  @Builder
+  private buildCornerBadge(item: TabBarItem, onIcon: boolean) {
+    if (item.badge && !this.large) {
+      Text(item.badge)
+        .fontSize(TAB_BAR_ITEM_BADGE_FONT_SIZE)
+        .fontColor(COLOR_WHITE)
+        .backgroundColor(COLOR_BADGE_RED)
+        .borderRadius(8)
+        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+        .height(TAB_BAR_ITEM_BADGE_HEIGHT)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.None })
+        .textAlign(TextAlign.Center)
+        .position(this.badgeAt(onIcon, TAB_BAR_ITEM_BADGE_POSITION_X, TAB_BAR_ITEM_BADGE_POSITION_Y))
+        .zIndex(1)
+    } else if (item.badge || item.hasRedDot) {
+      Stack({ alignContent: Alignment.End }) {
+        this.buildBadge(item)
+      }
+      // Its own width: the icon's box would cut a long badge.
+      .width(this.large && item.badge ? TAB_BAR_BADGE_MAX_WIDTH : undefined)
+      .direction(Direction.Ltr)
+      .hitTestBehavior(HitTestMode.Transparent)
+      .position(this.large && (item.badge || !onIcon) ? this.largeBadgeAt(onIcon) :
+        this.badgeAt(onIcon, TAB_BAR_ITEM_RED_DOT_POSITION_X, TAB_BAR_ITEM_RED_DOT_POSITION_Y))
+      .zIndex(1)
+    }
+  }
+
+  /** From the icon's or the label's right edge, so that a long badge grows inwards and never leaves the cell. */
+  private largeBadgeAt(onIcon: boolean): Edges {
+    return onIcon ? { top: -2, right: -10 } : { top: -11, right: -4 };
   }
 
   private badgeAt(onIcon: boolean, x: number, y: number): Position {
     return onIcon ? { x: x, y: y } : { x: '100%', y: y };
   }
 
-  /**
-   * Build centered vertical layout (original behavior)
-   */
+  /** The items with a cell of their own, then "more" for the folded ones. */
   @Builder
-  buildCenteredVerticalLayout() {
-    ForEach(this.tabbar.items, (item: TabBarItem, index: number) => {
-      this.buildTabItem(item, index)
-    }, (item: TabBarItem) => this.tabItemKey(item))
-  }
-
-  /**
-   * Build centered horizontal layout. Rust caps how many items a compact strip
-   * shows; past that the last slot becomes the overflow affordance.
-   */
-  @Builder
-  buildCenteredHorizontalLayout() {
+  buildCells() {
     ForEach(this.stripIndices(), (index: number) => {
       this.buildTabItem(this.tabbar.items[index], index)
     }, (index: number) => `${this.tabItemKey(this.tabbar.items[index])}|${this.lit(index, this.isDirectItemSelected(this.tabbar.items[index]))}`)
@@ -793,8 +813,7 @@ export struct TabBar {
 
   /** First folded item index, or -1 when every item has its own slot. */
   private overflowStart(): number {
-    const start: number = this.isCapsule() ? this.capsuleLayout()[1] : (this.tabbar.overflowStartIndex ?? -1);
-    return start >= 0 && start < this.tabbar.items.length ? start : -1;
+    return this.fold >= 0 && this.fold < this.tabbar.items.length ? this.fold : -1;
   }
 
   /** Item indices that keep a slot of their own in the strip. */
@@ -895,13 +914,13 @@ export struct TabBar {
 
       Text(this.getMoreLabel())
         .width('100%')
-        .fontSize(TAB_BAR_ITEM_TEXT_SIZE_HORIZONTAL)
-        .maxFontScale(1.6)
+        .fontSize(this.labelSize())
+        .maxFontScale(this.labelMaxScale())
         .fontColor(this.toResourceColor(this.barItemArgb(this.lit(this.overflowStart(), this.isMoreSelected()))))
         .margin({ top: this.neutralSelection() ? TAB_BAR_NEUTRAL_ICON_TEXT_SPACING : TAB_BAR_ITEM_ICON_TEXT_SPACING })
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .fontWeight(this.barLabelWeight(this.lit(this.overflowStart(), this.isMoreSelected())))
-        .maxLines(TAB_BAR_ITEM_TEXT_MAX_LINES_HORIZONTAL)
+        .maxLines(TAB_BAR_ITEM_TEXT_MAX_LINES)
         .textAlign(TextAlign.Center)
         .textShadow(this.labelShadowed() ? {
           radius: TEXT_SHADOW_RADIUS,
@@ -913,7 +932,7 @@ export struct TabBar {
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       .width('100%')
-      .height(TAB_BAR_ITEM_CONTENT_HEIGHT)
+      .height(this.isStanding() ? '100%' : TAB_BAR_ITEM_CONTENT_HEIGHT)
       .constraintSize({ maxWidth: this.neutralSelection() ? 10000 : 80 })
       .padding({
         left: 0,
@@ -928,7 +947,8 @@ export struct TabBar {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .layoutWeight(1)
-    .height('100%')
+    .width(this.isStanding() ? '100%' : undefined)
+    .height(this.isStanding() ? undefined : '100%')
     .padding({
       left: this.neutralSelection() ? 0 : 2,
       right: this.neutralSelection() ? 0 : 2,
@@ -998,12 +1018,9 @@ export struct TabBar {
           this.moreVisible = false;
         })
     }
-    .width(this.isCapsule() ? this.capsuleRowWidth() : '100%')
-    .height(this.isCapsule() ? TAB_BAR_CAPSULE_HEIGHT : this.getTabBarSize() + this.extraBottomHeight())
-    .padding(this.isCapsule() ? { left: TAB_BAR_CAPSULE_PADDING, right: TAB_BAR_CAPSULE_PADDING } :
-      this.getHorizontalPadding())
-    .margin({ top: this.isCapsule() ? TAB_BAR_CAPSULE_MARGIN : 0,
-      bottom: this.isCapsule() ? capsuleBottomGap(this.bottomInset) : 0 })
+    .width('100%')
+    .height(this.barHeight())
+    .padding(this.getHorizontalPadding())
   }
 
   /**
@@ -1054,31 +1071,7 @@ export struct TabBar {
             .fontColor(item.index === this.tabbar.selectedIndex ? this.getSelectedColor() : this.getNormalColor())
         }
 
-        if (item.badge) {
-          Text(item.badge)
-            .fontSize(TAB_BAR_ITEM_BADGE_FONT_SIZE)
-            .fontColor(COLOR_WHITE)
-            .backgroundColor(COLOR_BADGE_RED)
-            .borderRadius(TAB_BAR_ITEM_BADGE_BORDER_RADIUS)
-            .padding({
-              left: TAB_BAR_ITEM_BADGE_PADDING,
-              right: TAB_BAR_ITEM_BADGE_PADDING,
-              top: TAB_BAR_ITEM_BADGE_VERTICAL_PADDING,
-              bottom: TAB_BAR_ITEM_BADGE_VERTICAL_PADDING
-            })
-            .maxLines(1)
-            .textAlign(TextAlign.Center)
-            .position({ x: TAB_BAR_ITEM_BADGE_POSITION_X, y: TAB_BAR_ITEM_BADGE_POSITION_Y })
-            .zIndex(1)
-            .height(TAB_BAR_ITEM_BADGE_HEIGHT)
-        } else if (item.hasRedDot) {
-          Circle()
-            .width(TAB_BAR_ITEM_RED_DOT_SIZE)
-            .height(TAB_BAR_ITEM_RED_DOT_SIZE)
-            .fill(COLOR_RED_DOT)
-            .position({ x: TAB_BAR_ITEM_RED_DOT_POSITION_X, y: TAB_BAR_ITEM_RED_DOT_POSITION_Y })
-            .zIndex(1)
-        }
+        this.buildCornerBadge(item, true)
       }
       .width(TAB_BAR_ITEM_ICON_CONTAINER_SIZE)
       .height(TAB_BAR_ITEM_ICON_CONTAINER_SIZE)
@@ -1088,11 +1081,11 @@ export struct TabBar {
           .width('100%')
           // Match iOS overflow typography. Six-character labels such as
           // "开通续费管理" fit in one five-column cell at 10vp.
-          .fontSize(TAB_BAR_ITEM_TEXT_SIZE_VERTICAL)
+          .fontSize(TAB_BAR_ITEM_TEXT_SIZE)
           .fontWeight(FontWeight.Medium)
           .fontColor(item.index === this.tabbar.selectedIndex ? this.getSelectedColor() : this.getNormalColor())
           .margin({ top: TAB_BAR_ITEM_ICON_TEXT_SPACING })
-          .maxLines(TAB_BAR_ITEM_TEXT_MAX_LINES_HORIZONTAL)
+          .maxLines(TAB_BAR_ITEM_TEXT_MAX_LINES)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Center)
       }
@@ -1153,7 +1146,7 @@ export struct TabBar {
   }
 
   private getOverflowSheetHeight(): number {
-    return this.getOverflowPanelHeight() + TAB_BAR_OVERFLOW_BOTTOM_GAP + this.horizontalHeight();
+    return this.getOverflowPanelHeight() + TAB_BAR_OVERFLOW_BOTTOM_GAP + this.barHeight();
   }
 
   /** Host-owned overflow label follows the product display language. */
@@ -1218,7 +1211,7 @@ export struct TabBar {
    * selected one its accent, as iOS draws them.
    */
   private glassInk(): boolean {
-    return this.themeContent !== 0 && this.isTransparent() && !this.isVertical();
+    return this.themeContent !== 0 && this.isTransparent();
   }
 
   private barItemArgb(selected: boolean): number {
@@ -1226,9 +1219,17 @@ export struct TabBar {
       return selected ? (this.plateAccentArgb || this.selectedArgb()) : this.themeContent;
     }
     if (this.isCapsule()) {
-      return this.plateInkArgb(selected);
+      return !selected && this.themeContent !== 0 ? this.themeContent : this.plateInkArgb(selected);
     }
     return selected ? this.selectedArgb() : this.normalArgb();
+  }
+
+  private labelSize(): number {
+    return this.large ? TAB_BAR_LARGE_TEXT_SIZE : TAB_BAR_ITEM_TEXT_SIZE;
+  }
+
+  private labelMaxScale(): number {
+    return this.large ? TAB_BAR_LARGE_TEXT_MAX_SCALE : TAB_BAR_ITEM_TEXT_MAX_SCALE;
   }
 
   private barLabelWeight(selected: boolean): FontWeight | number {
@@ -1260,7 +1261,7 @@ export struct TabBar {
     if (this.dark) {
       return this.toResourceColor(this.withAlpha(0x000000, PILL_ALPHA_DARK));
     }
-    return this.toResourceColor(this.withAlpha(this.glassInk() ? this.themeContent : this.plateText(), PILL_ALPHA_LIGHT));
+    return this.toResourceColor(this.withAlpha(this.barItemArgb(false), PILL_ALPHA_LIGHT));
   }
 
   private iconShown(item: TabBarItem): boolean {
@@ -1343,19 +1344,10 @@ export struct TabBar {
     return this.toResourceColor(this.themeLine || (this.tabbar.borderStyle ?? 0xFFF0F0F0));
   }
 
-  /**
-   * Get TabBar size (height for horizontal, width for vertical)
-   */
+  /** The strip's height without what it grows by over the gesture zone. */
   private getTabBarSize(): number {
     // Use configured dimension (Rust provides default value, but TypeScript interface might be undefined)
-    return this.tabbar.dimension ?? (this.isVertical() ? TAB_BAR_VERTICAL_WIDTH : TAB_BAR_HORIZONTAL_HEIGHT);
-  }
-
-  /**
-   * Check if TabBar is vertical layout (left/right position)
-   */
-  private isVertical(): boolean {
-    return this.tabbar.position === TabBarPosition.Left || this.tabbar.position === TabBarPosition.Right;
+    return this.tabbar.dimension ?? TAB_BAR_HORIZONTAL_HEIGHT;
   }
 
   /**
@@ -1367,9 +1359,6 @@ export struct TabBar {
   }
 
   /**
-   * Get padding for horizontal layout
-   */
-  /**
    * The inset keeps icons/labels above the home-indicator gesture zone,
    * which eats taps; the strip still covers the zone so nothing leaks
    * through to the WebView. The inset REPLACES the regular bottom padding
@@ -1377,11 +1366,11 @@ export struct TabBar {
    * zone actually requires.
    */
   private getBottomPadding(): number {
-    return tabBarBottomPadding(this.bottomInset, this.isTransparent());
+    return tabBarBottomPadding(this.bottomClearance, this.isTransparent());
   }
 
   private extraBottomHeight(): number {
-    return tabBarExtraBottomHeight(this.bottomInset, this.isTransparent());
+    return tabBarExtraBottomHeight(this.bottomClearance, this.isTransparent());
   }
 
   private getHorizontalPadding(): Padding {
@@ -1421,42 +1410,5 @@ export struct TabBar {
       width: { top: this.isTransparent() ? 0 : TAB_BAR_BORDER_WIDTH },
       color: this.getBorderColor()
     };
-  }
-
-  /**
-   * Get border for vertical layout
-   */
-  private getVerticalBorder(): BorderOptions {
-    const position: number = this.tabbar.position;
-    if (position === TabBarPosition.Left) {
-      return {
-        width: { right: this.isTransparent() ? 0 : TAB_BAR_BORDER_WIDTH },
-        color: this.getBorderColor()
-      };
-    } else if (position === TabBarPosition.Right) {
-      return {
-        width: { left: this.isTransparent() ? 0 : TAB_BAR_BORDER_WIDTH },
-        color: this.getBorderColor()
-      };
-    }
-    return {};
-  }
-
-  /**
-   * Get gradient for horizontal layout
-   */
-  private getHorizontalGradient(): LinearGradient | undefined {
-    if (!this.isTransparent()) return undefined;
-
-    return undefined;
-  }
-
-  /**
-   * Get gradient for vertical layout
-   */
-  private getVerticalGradient(): LinearGradient | undefined {
-    if (!this.isTransparent()) return undefined;
-
-    return undefined;
   }
 }

@@ -52,7 +52,7 @@ Rust: page chrome layout for this page instance
 
 The tab bar's `presentation` selects a solid `"standard"` bar or an
 `"immersive"` bar with a view of the page beneath it where supported.
-On Android a GPU page spans its pane under both. For WebView bounds, see
+On Android and HarmonyOS a GPU page spans its pane under both. For WebView bounds, see
 [adaptive layout §3.2 and §4.3](adaptive-layout.md).
 
 Colours control appearance only and MUST NOT select the layout.
@@ -580,9 +580,26 @@ must not be emitted again.
 ### 9.3 HarmonyOS
 
 HarmonyOS MUST make `presentation` authoritative in its ArkUI composition.
-For WebViews, `standard` reserves sibling space. `immersive` uses a Stack
-with the tab bar above the page. A GPU page receives the capsule's frame
-and radius as its material shape.
+A WebView ends beside a standing bar or above a `standard` bottom bar, and
+runs under an `immersive` bottom bar. When no bar covers the bottom, only
+a large window reserves the system bottom area. Phones and sheets leave
+that space to the page, including when the keyboard hides the capsule.
+
+A GPU page spans its pane. It receives the tab strip as an overlap in both
+presentations, with the capsule's frame, its radius and whether its native
+plate is solid.
+
+On tablets and unfolded phones in a regular window, one measurement places
+the bar, the page's overlap and the side panel. Full-window content uses the
+window size event ahead of layout. With a title bar, the content area
+corrects the size after layout. A GPU page waits up to 100 ms for the surface
+and chrome sizes to agree. On timeout it refits the chrome to the actual
+surface. Phones and sheets report the new surface size immediately.
+
+All windows read live system insets, which can arrive after a rotation.
+Each container subtracts its own measured top from the greater of the
+status bar and cutout heights. Full-screen media and surfaces keep the
+hidden bars' space. Systems that return error 801 use visible areas instead.
 
 The measured component areas, bottom navigation-indicator inset, px/vp
 conversion, and Web component origin must all be included when generating CSS

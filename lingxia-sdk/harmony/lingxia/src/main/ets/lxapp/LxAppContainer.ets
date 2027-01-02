@@ -27,10 +27,14 @@ import { GpuPage } from '../view/GpuPage';
 import { GpuChrome, GpuPageModel, GpuPages } from '../view/GpuPages';
 import { NavigationBar, NavigationBarState, NAVBAR_TOTAL_HEIGHT, isColorDark } from './NavigationBar';
 import { NavigationButton, CapsuleButton, CAPSULE_ID, CAPSULE_ROW_ID } from './LxAppDrawables';
-import { TabBar, tabBarExtraBottomHeight, capsuleOcclusion, capsulePillWidth, capsuleCells, TAB_BAR_CAPSULE_PADDING, TAB_BAR_CAPSULE_HEIGHT, TAB_BAR_CAPSULE_MARGIN } from './TabBar';
-import { TabBarPosition, TabBarItem, UiEventType } from 'liblingxia.so';
-import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageCanScrollVertically, gpuPageScrollsRightAt, gpuPageHoldsTouches, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
-import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, dropTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
+import { TabBar, tabBarExtraBottomHeight } from './TabBar';
+import {
+  BAR_TOP, BAR_BOTTOM, PageChrome, STANDING_WIDTH, TabLayout, capsuleOcclusion, captureEdges, cellOf, lensPlace,
+  pageChrome, snapshotEdges, stripClearance
+} from './tabBarGeometry';
+import { TabBarItem, UiEventType } from 'liblingxia.so';
+import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageCanScrollVertically, gpuPageScrollsRightAt, gpuPageHoldsTouches, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, getDisplayLanguage, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
+import { CapsuleGeometry, noteTabBarHeight, dropTabBarHeight } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
 import { RefreshHeader } from './RefreshHeader';
@@ -49,8 +53,6 @@ const TAB_BAR_HORIZONTAL_HEIGHT = 72;    // Match TabBar default height
 const GPU_TOP_LAYER_Z = 12;
 /** A page that never reports its bar snapshots on screen is raised over the bars anyway. */
 const BAR_RAISE_FALLBACK_MS = 250;
-const BAR_TOP = 0;
-const BAR_BOTTOM = 1;
 /** AppStorage key of the on-screen lxapp's appearance; GpuOverlays reads it. */
 const APPEARANCE_NOW_KEY = 'lxAppearanceDark';
 
@@ -90,9 +92,6 @@ function resolveRole(appId: string, role: string, dark: boolean, fallback: Resou
     return fallback;
   }
 }
-
-// A screen narrower than this on its short side is a phone.
-const COMPACT_MAX_VP = 600;
 
 /** The pull-to-refresh spinner: the theme's `accent`; empty keeps the system colour. */
 function resolveRefreshIndicatorColor(appId: string, dark: boolean, _revision: number, accent: number): string {
@@ -172,8 +171,11 @@ export struct LxAppContainer {
   @Prop @Watch('onHiddenChanged') hidden: boolean = false
   /** Set while a sheet's height follows a drag or a settle: the app reads its size once it rests. */
   @Prop @Watch('onSurfaceReportsHeld') holdsSurfaceReports: boolean = false
+  /** Shown as a sheet, not over the window: its tabs stay a phone's. */
+  @Prop inSheet: boolean = false
   @State path: string = ''
-  @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
+  @StorageProp('lxDisplayLanguage') private languageRevision: number = 0
+  @Watch('onWindowChange') @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
 
   // Static registry for TabBar updates (simple and direct)
   private static activeContainers: Map<string, LxAppContainer> = new Map()
@@ -248,6 +250,7 @@ export struct LxAppContainer {
       }
       this.gpuChangeKey++;
       this.applyMediaFullscreen();
+      this.barsRedrawn();
     }
     if (!layered && !repainted) {
       return;
@@ -282,13 +285,9 @@ export struct LxAppContainer {
   @State private placeholderControllers: Map<string, webview.WebviewController> = new Map()
   @State private keepAliveTags: string[] = [] // Keep WebViews hidden (not removed) to avoid destroy
   private pageShowTriggered: Set<string> = new Set() // Track which pages have triggered onPageShow
-  @State private statusBarHeight: number = SYSTEM_STATUS_BAR_HEIGHT // Default status bar height
   // Screen-space Y of the container root (vp); >0 when the window manager
   // already shifted the page below the system bar.
   @State private containerTopVp: number = 0
-  // Home-indicator gesture inset (vp); lifts TabBar items out of the zone
-  @State private bottomIndicatorInset: number = 0
-
   // Animation state for WebView transitions
   @State private animationInProgress: boolean = false
   // Counts transitions: a slide that ends after a newer one began must not finish it.
@@ -327,13 +326,18 @@ export struct LxAppContainer {
   private capsuleEnvironment: number = -1;
   // The item component remounts on a Rust patch. Keep its in-flight selection here.
   @State private lensSlot: number = -1;
+  /** The cells `lensSlot` was set for. */
+  private lensCells: string = '';
   private lensAnimation: AnimatorResult | null = null;
 
   private moveLens(slot: number, duration: number): void {
     const running = this.lensAnimation;
     this.lensAnimation = null;
     running?.cancel();
-    if (slot < 0 || this.lensSlot < 0 || this.lensSlot === slot || duration <= 0 || this.hidden) {
+    const cells = this.tabLayout().cells;
+    const moved = cells !== this.lensCells;
+    this.lensCells = cells;
+    if (moved || slot < 0 || this.lensSlot < 0 || this.lensSlot === slot || duration <= 0 || this.hidden) {
       this.lensSlot = slot;
       return;
     }
@@ -447,12 +451,14 @@ export struct LxAppContainer {
   @State animationOffsetY: number = 0 // 0 = final position, positive = off-screen bottom
 
   aboutToAppear() {
-    this.initStatusBarHeight();
+    this.initWindowLayout();
 
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.capsuleTextScale = context.config.fontSizeScale ?? 1;
     const callback: EnvironmentCallback = {
       onConfigurationUpdated: (config: Configuration): void => {
+        // The system's language may have changed with it.
+        this.tabInputs = '';
         const scale = config.fontSizeScale ?? 1;
         if (scale !== this.capsuleTextScale) {
           this.capsuleTextScale = scale;
@@ -469,18 +475,14 @@ export struct LxAppContainer {
 
     this.path = extractWebTag(this.targetWebTag)?.path ?? '';
     hilog.info(DOMAIN, TAG, `Container creating for ${this.appId}:${this.path}, isHome=${this.isHomeApp()}`);
-    hilog.info(DOMAIN, TAG, `Layout info: statusBarHeight=${this.statusBarHeight}, showCapsule=${this.shouldShowCapsuleButton()}`);
+    hilog.info(DOMAIN, TAG, `Layout info: statusBarHeight=${this.getChromeStatusInset()}, showCapsule=${this.shouldShowCapsuleButton()}`);
 
     // Register this container for TabBar updates
     LxAppContainer.activeContainers.set(this.appId, this);
     StatusBarArbiter.setReleaseHandler(() => LxAppContainer.reapplyOwnerStatusBar());
-    setCapsuleGeometryListener(() => {
-      try {
-        syncLxappHostUI(this.appId);
-      } catch (error) {
-        hilog.warn(DOMAIN, TAG, `syncLxappHostUI failed: ${error}`);
-      }
-    });
+    if (!this.hidden) {
+      this.geometry.take(this.geometryChanged);
+    }
 
     // Initialize animation type from static registry
     const storedAnimationType: AnimationType | undefined = LxAppContainer.animationTypes.get(this.appId);
@@ -582,7 +584,9 @@ export struct LxAppContainer {
     // a new one for the same app (sheet closed, app reopened full screen).
     if (LxAppContainer.activeContainers.get(this.appId) === this) {
       LxAppContainer.activeContainers.delete(this.appId);
+      AsideRegionModel.dropTabs(this.appId);
     }
+    this.handGeometryBack();
     if (LxAppContainer.statusBarOwner === this) {
       LxAppContainer.statusBarOwner = null;
     }
@@ -594,10 +598,7 @@ export struct LxAppContainer {
     hilog.info(DOMAIN, TAG, `Container destroyed for ${this.appId}:${this.path}`);
   }
 
-  /**
-   * Initialize status bar height with proper error handling
-   */
-  private async initStatusBarHeight(): Promise<void> {
+  private async initWindowLayout(): Promise<void> {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (!context) {
@@ -626,21 +627,9 @@ export struct LxAppContainer {
         LxLog.e(TAG, `setImmersiveModeEnabledState failed: ${error}`);
       }
 
-      const safeArea = await mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      const cutout = await mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
-      // Avoid-area rects are in PX; layout runs in vp. The chrome inset must
-      // clear both the system bar and the camera cutout.
-      const topPx = Math.max(safeArea.topRect.height, cutout.topRect.height);
-      hilog.info(DOMAIN, TAG,
-        `Avoid areas: system=${safeArea.topRect.height}px cutout=${cutout.topRect.height}px -> ${Math.round(px2vp(topPx))}vp`);
-      this.statusBarHeight = Math.round(px2vp(topPx)) || SYSTEM_STATUS_BAR_HEIGHT;
-
-      const indicator = await mainWindow.getWindowAvoidArea(
-        window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      this.bottomIndicatorInset = Math.max(0, Math.round(px2vp(indicator.bottomRect.height)));
+      AsideRegionModel.watchWindow();
     } catch (error) {
-      LxLog.e(TAG, `Failed to get status bar height: ${error}`);
-      this.statusBarHeight = SYSTEM_STATUS_BAR_HEIGHT; // Safe fallback value for all devices
+      LxLog.e(TAG, `Failed to initialize window layout: ${error}`);
     }
   }
 
@@ -714,7 +703,7 @@ export struct LxAppContainer {
       this.tabBarState = liblingxia.getTabBar(this.appId);
 
       if (this.tabBarState) {
-        hilog.info(DOMAIN, TAG, `TabBar data loaded: ${this.tabBarState.items.length} items, position=${this.tabBarState.position}`);
+        hilog.info(DOMAIN, TAG, `TabBar data loaded: ${this.tabBarState.items.length} items`);
       } else {
         hilog.warn(DOMAIN, TAG, `No TabBar data found for appId: ${this.appId}`);
       }
@@ -739,18 +728,14 @@ export struct LxAppContainer {
 
     // Replacing the whole bar also dismisses its open overflow.
     const next: TabBarState | null = this.tabBarState;
-    if (!previous || !next || previous.position !== next.position || previous.dimension !== next.dimension ||
+    if (!previous || !next || previous.dimension !== next.dimension ||
       previous.selectedIndex !== next.selectedIndex || previous.overflowStartIndex !== next.overflowStartIndex ||
       (previous.backgroundColor >>> 24) !== (next.backgroundColor >>> 24) ||
       JSON.stringify(previous.items) !== JSON.stringify(next.items)) {
       this.tabBarRefreshKey++;
     }
+    this.notePage();
     this.barsRedrawn();
-    const bg: number | undefined = this.tabBarState?.backgroundColor;
-    const dim: number | undefined = this.tabBarState?.dimension;
-    const pos: TabBarPosition | undefined = this.tabBarState?.position;
-    const items: number = this.tabBarState?.items?.length ?? 0;
-    const alpha: number = bg !== undefined ? ((bg >>> 24) & 0xFF) : -1;
   }
 
   /**
@@ -813,6 +798,7 @@ export struct LxAppContainer {
       // Force UI update by incrementing refresh key
       container.navbarRefreshKey++;
       container.applyStatusBarContentColor();
+      container.notePage();
       container.reportCurrentPageViewport();
       container.barsRedrawn();
       return true;
@@ -1058,74 +1044,32 @@ export struct LxAppContainer {
   build() {
     Stack() {
       // Main content layer
-      if (this.isTabBarVertical()) {
-        Row() {
-          if (this.tabBarState && this.tabBarState.position === TabBarPosition.Left) {
-            this.buildTabBar()
-          }
+      Stack({ alignContent: Alignment.Bottom }) {
+        this.buildWebViewArea()
+        this.buildNavigationBar()
+        this.buildTabBar()
 
-          Stack() {
-            Column() {
-              if (this.shouldShowCapsuleButton()) {
-                CapsuleButton({
-                  statusBarHeight: this.getChromeStatusInset(),
-                  standalone: false,
-                  capsuleBackgroundColor: this.capsuleColors().background,
-                  capsuleForegroundColor: this.capsuleColors().foreground,
-                  capsuleDividerColor: this.capsuleColors().divider,
-                  capsuleInteractionColor: this.capsuleColors().interaction,
-                  onMorePressed: () => this.handleCapsuleMore(),
-                  onClosePressed: () => this.handleCapsuleClose(),
-                  hidden: this.hidden
-                })
-              }
-              // Show NavigationBar only when needed
-              if (this.shouldRenderNavigationBar()) {
-                this.buildInlineNavigationBar()
-              }
-              this.buildWebViewArea()
-            }
-            .layoutWeight(1)
-            .height('100%')
+        this.buildEdgeBackSwipeZone()
 
-            this.buildEdgeBackSwipeZone()
-          }
-
-          if (this.tabBarState && this.tabBarState.position === TabBarPosition.Right) {
-            this.buildTabBar()
-          }
+        if (this.shouldShowCapsuleButton()) {
+          CapsuleButton({
+            statusBarHeight: this.getChromeStatusInset(),
+            underTopLayer: this.gpuRaised && this.capsuleCopied,
+            capsuleBackgroundColor: this.capsuleColors().background,
+            capsuleForegroundColor: this.capsuleColors().foreground,
+            capsuleDividerColor: this.capsuleColors().divider,
+            capsuleInteractionColor: this.capsuleColors().interaction,
+            onFrame: (frame: number[]): void => this.geometry.noteFrame(frame),
+            onMorePressed: () => this.handleCapsuleMore(),
+            onClosePressed: () => this.handleCapsuleClose(),
+            hidden: this.hidden
+          })
         }
-        .width('100%')
-        .height('100%')
-        .backgroundColor(Color.Transparent)
-      } else {
-        Stack({ alignContent: this.getTabBarAlignment() }) {
-          this.buildWebViewArea()
-          this.buildNavigationBar()
-          this.buildTabBar()
-
-          this.buildEdgeBackSwipeZone()
-
-          if (this.shouldShowCapsuleButton()) {
-            CapsuleButton({
-              statusBarHeight: this.getChromeStatusInset(),
-              standalone: true,
-              underTopLayer: this.gpuRaised && this.capsuleCopied,
-              capsuleBackgroundColor: this.capsuleColors().background,
-              capsuleForegroundColor: this.capsuleColors().foreground,
-              capsuleDividerColor: this.capsuleColors().divider,
-              capsuleInteractionColor: this.capsuleColors().interaction,
-              onMorePressed: () => this.handleCapsuleMore(),
-              onClosePressed: () => this.handleCapsuleClose(),
-              hidden: this.hidden
-            })
-          }
-        }
-        .width('100%')
-        .height('100%')
-        .backgroundColor(Color.Transparent)
-        .hitTestBehavior(HitTestMode.Transparent)
       }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(Color.Transparent)
+      .hitTestBehavior(HitTestMode.Transparent)
 
       this.buildSchemeFade()
 
@@ -1133,7 +1077,7 @@ export struct LxAppContainer {
 	    .width('100%')
 	    .height('100%')
     .id(this.rootId())
-    // A docked side panel takes the trailing edge; the reported width stays the window's.
+    // A docked side panel takes the right edge; the reported width stays the window's.
     .padding({ right: this.asideState.dockWidth })
     .onAreaChange((_, newValue) => {
       try {
@@ -1176,29 +1120,6 @@ export struct LxAppContainer {
     return transparent;
   }
 
-  /**
-   * Check if TabBar is vertical (left/right position)
-   */
-  private isTabBarVertical(): boolean {
-    return this.tabBarState?.position === TabBarPosition.Left || this.tabBarState?.position === TabBarPosition.Right;
-  }
-
-  /**
-   * Get TabBar alignment for Stack layout
-   */
-  private getTabBarAlignment(): Alignment {
-    const position: number = this.tabBarState?.position ?? TabBarPosition.Bottom;
-    switch (position) {
-      case TabBarPosition.Left:
-        return Alignment.Start;
-      case TabBarPosition.Right:
-        return Alignment.End;
-      case TabBarPosition.Bottom:
-      default:
-        return Alignment.Bottom;
-    }
-  }
-
   // Sibling of this container's Web, above it and below the navbar (zIndex 10).
   // The navigation-level strip is created before a guest lxapp's Web, and that
   // Web composites over it, so a left-edge swipe on the second lxapp never
@@ -1234,89 +1155,242 @@ export struct LxAppContainer {
       // and a .key() inside TabBar remounts children against that stale
       // prop. Android rebuilds the view tree with removeAllViews().
       ForEach(this.tabBarRemountKeys(), (key: number) => {
-        TabBar({
-          tabbar: this.tabBarState,
-          appId: this.appId,
-          refreshKey: key,
-          pageCanvasColor: resolveCanvasColor(this.appId, this.currentWebTag, this.appearanceDark, this.rolesRevision),
-          bottomInset: this.isTabBarVertical() ? 0 : this.bottomIndicatorInset,
-          covered: this.isGpuTopLayer() || this.hidden,
-          themeBar: this.currentGpuChrome()?.bar ?? 0,
-          themeContent: this.currentGpuChrome()?.content ?? 0,
-          themeMuted: this.currentGpuChrome()?.contentMuted ?? 0,
-          themeAccent: this.currentGpuChrome()?.accent ?? 0,
-          themeLine: this.currentGpuChrome()?.barLine ?? 0,
-          capsuleWidth: this.isTabBarCapsule() ? this.shellWidthVp : 0,
-          viewportHeight: this.shellHeightVp,
-          textScale: this.capsuleTextScale,
-          lensSlot: this.lensSlot,
-          onLensTarget: (slot: number, duration: number): void => this.moveLens(slot, duration),
-          keyboardUp: this.capsuleHidden(),
-          awaitingFrame: this.frameAwaitedTag !== '' && this.frameAwaitedTag === this.currentWebTag,
-          plateColor: resolveRole(this.appId, 'surface', this.appearanceDark, '#FFFFFF', this.rolesRevision),
-          edgeColor: resolveRole(this.appId, 'line', this.appearanceDark, '#DDDDDD', this.rolesRevision),
-          plateTextArgb: resolveRoleArgb(this.appId, 'text', this.appearanceDark, 0xFF172033, this.rolesRevision),
-          plateAccentArgb: resolveRoleArgb(this.appId, 'accent', this.appearanceDark, 0, this.rolesRevision),
-          dark: this.currentGpuChrome()?.dark ?? this.appearanceDark,
-          onTabSelected: (appId: string, index: number, item: TabBarItem): void => this.handleTabSelected(index)
-        })
-          // Above the left-edge swipe strip so the first tab stays tappable.
+        if (this.isTabBarStanding()) {
+          Stack() {
+            this.buildTabs(key)
+          }
+          .width(STANDING_WIDTH)
+          .height(this.tabLayout().length)
+          .position({ x: this.tabLayout().x, y: this.tabLayout().y })
           .zIndex(11)
-          .id(this.barId(BAR_BOTTOM))
-          .onAreaChange((_oldArea: Area, newArea: Area): void => {
-            if (!this.isTabBarVertical()) {
-              this.noteBottomOcclusion(Number(newArea.height));
-            } else {
-              clearTabBarHeight(this.appId);
-            }
-          })
-          .onDisAppear((): void => {
-            dropTabBarHeight(this.appId);
-          })
-          .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
+        } else {
+          this.buildTabs(key)
+        }
       }, (key: number) => `lx-tabbar-${this.appId}-${key}`)
     }
+  }
+
+  @Builder
+  private buildTabs(key: number): void {
+    TabBar({
+      tabbar: this.tabBarState,
+      appId: this.appId,
+      refreshKey: key,
+      pageCanvasColor: resolveCanvasColor(this.appId, this.currentWebTag, this.appearanceDark, this.rolesRevision),
+      bottomClearance: this.stripClearance(),
+      bottomGap: this.tabLayout().gap,
+      covered: this.isGpuTopLayer() || this.hidden,
+      themeBar: this.currentGpuChrome()?.bar ?? 0,
+      themeContent: this.currentGpuChrome()?.content ?? 0,
+      themeMuted: this.currentGpuChrome()?.contentMuted ?? 0,
+      themeAccent: this.currentGpuChrome()?.accent ?? 0,
+      themeLine: this.currentGpuChrome()?.barLine ?? 0,
+      floating: this.tabLayout().fit.floating,
+      edge: this.tabLayout().fit.edge,
+      cell: this.tabLayout().fit.cell,
+      fold: this.tabLayout().fit.fold,
+      roomWidth: this.isTabBarFloating() ? this.tabLayout().space.mainWidth : 0,
+      textScale: this.capsuleTextScale,
+      capsuleTop: this.tabLayout().y,
+      large: this.isLargeWindow(),
+      rtl: this.tabLayout().space.rtl,
+      viewportHeight: this.shellHeightVp,
+      lensSlot: this.shownLens(),
+      onLensTarget: (slot: number, duration: number): void => this.moveLens(slot, duration),
+      keyboardUp: this.capsuleHidden(),
+      awaitingFrame: this.frameAwaitedTag !== '' && this.frameAwaitedTag === this.currentWebTag,
+      plateColor: resolveRole(this.appId, 'surface', this.appearanceDark, '#FFFFFF', this.rolesRevision),
+      edgeColor: resolveRole(this.appId, 'line', this.appearanceDark, '#DDDDDD', this.rolesRevision),
+      plateTextArgb: resolveRoleArgb(this.appId, 'text', this.appearanceDark, 0xFF172033, this.rolesRevision),
+      plateAccentArgb: resolveRoleArgb(this.appId, 'accent', this.appearanceDark, 0, this.rolesRevision),
+      dark: this.currentGpuChrome()?.dark ?? this.appearanceDark,
+      onTabSelected: (appId: string, index: number, item: TabBarItem): void => this.handleTabSelected(index)
+    })
+      // Above the left-edge swipe strip so the first tab stays tappable.
+      .zIndex(11)
+      .id(this.barId(BAR_BOTTOM))
+      .onAreaChange((_oldArea: Area, newArea: Area): void => {
+        this.tabsHeight = Number(newArea.height);
+        this.noteTabs();
+      })
+      .onDisAppear((): void => {
+        // A container of the same lxapp that took this one's place has measured its own bar.
+        const active = LxAppContainer.activeContainers.get(this.appId);
+        if (active === undefined || active === this) {
+          dropTabBarHeight(this.appId);
+        }
+        if (active === this) {
+          this.noteTabSpan();
+        }
+      })
+      .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
   }
 
   private tabBarRemountKeys(): number[] {
     return [this.tabBarRefreshKey];
   }
 
-  /** A phone's immersive bottom bar floats as a centred capsule; a standard one stays a strip. */
-  private isTabBarCapsule(): boolean {
-    if ((this.tabBarState?.items?.length ?? 0) === 0 || this.isTabBarVertical() || !this.isTabBarTransparent() ||
-      this.shellWidthVp <= 0) {
-      return false;
-    }
-    const screen = display.getDefaultDisplaySync();
-    return Math.min(screen.width, screen.height) / screen.densityPixels < COMPACT_MAX_VP;
+  /** The window is regular on a large screen, so the tabs float in both presentations. */
+  private isLargeWindow(): boolean {
+    return this.asideState.large && !this.inSheet;
   }
+
+  private tabCache: TabLayout | null = null;
+  private tabInputs: string = '';
+
+  private tabLayout(surfaceWidth: number = 0, surfaceHeight: number = 0): TabLayout {
+    const large = this.isLargeWindow();
+    const state = this.asideState;
+    const items: number = this.tabBarState?.items?.length ?? 0;
+    const fold: number = this.tabBarState?.overflowStartIndex ?? -1;
+    const immersive = this.isTabBarTransparent();
+    // Room for the navigation bar even where a page hides it, so the capsule stays put between tabs.
+    const top = this.getNavigationBarHeight();
+    const bottom = state.insetBottom;
+    const mainWidth = surfaceWidth || (large ? state.windowWidth - state.dockWidth : this.shellWidthVp);
+    const height = surfaceHeight || (large ? state.height : this.shellHeightVp);
+    const width = surfaceWidth > 0 ? surfaceWidth + state.dockWidth : state.windowWidth;
+    const inputs: string = [large, width, height, mainWidth, state.insetLeft, state.insetRight,
+      state.insetButtons, top, bottom, items, fold, immersive, this.capsuleTextScale, this.languageRevision].join();
+    if (inputs === this.tabInputs && this.tabCache !== null) {
+      return this.tabCache;
+    }
+    const next = new TabLayout({
+      width: width, height: height, large: large, mainWidth: mainWidth, top: top, bottom: bottom,
+      items: items, fold: fold, immersive: immersive, textScale: this.capsuleTextScale,
+      rtl: i18n.isRTL(large ? getDisplayLanguage() : i18n.System.getSystemLanguage())
+    }, state.insetLeft, state.insetRight, state.insetButtons, state.dockWidth);
+    if (!surfaceWidth) {
+      this.tabCache = next;
+      this.tabInputs = inputs;
+    }
+    return next;
+  }
+
+  private isTabBarFloating(): boolean {
+    return this.tabLayout().fit.floating;
+  }
+
+  private isTabBarStanding(): boolean {
+    return this.tabLayout().standing;
+  }
+
+  /** The selection's slot among the cells as they are now. */
+  private shownLens(layout: TabLayout = this.tabLayout()): number {
+    const selected: number = this.tabBarState?.items?.findIndex((item: TabBarItem) =>
+      item.index === this.tabBarState?.selectedIndex) ?? -1;
+    return lensPlace(this.lensSlot, this.lensCells, layout.cells, cellOf(selected, layout.fit.fold));
+  }
+
+  /** What a standing bar takes of the sides of the page under webTag, `[left, right]`, when that page shows. */
+  private standingStrips(webTag: string): number[] {
+    const layout = this.tabLayout();
+    if (!layout.standing || !this.isTabBarOn(webTag)) {
+      return [0, 0];
+    }
+    return layout.sides();
+  }
+
+  /** The laid-out bar's height; -1 before its first layout. */
+  private tabsHeight: number = -1;
 
   /**
    * What the bar covers of a page from the window's bottom edge: a capsule from its own top,
-   * nothing while the keyboard hides it; a strip its whole height.
+   * nothing while the keyboard hides it or beside a standing one; a strip its whole height.
    */
-  private noteBottomOcclusion(stripHeightVp: number): void {
-    if (this.isTabBarCapsule()) {
-      noteTabBarHeight(this.appId, this.capsuleHidden() ? 0 : capsuleOcclusion(this.bottomIndicatorInset));
+  private noteTabs(): void {
+    if (this.measures()) {
+      noteTabBarHeight(this.appId, !this.isTabBarFloating() ? this.tabsHeight
+        : this.isTabBarStanding() || this.capsuleHidden() ? 0 : capsuleOcclusion(this.tabLayout().gap));
+    }
+    this.noteTabSpan();
+  }
+
+  /** The side panel's tongue keeps clear of tabs at its edge while they show. */
+  private noteTabSpan(): void {
+    const layout = this.tabLayout();
+    if (!this.hidden && layout.standing && layout.fit.edge === 'right' && this.shouldShowTabBar() && !this.capsuleHidden()) {
+      AsideRegionModel.setTabs(this.appId, layout.y, layout.y + layout.length);
     } else {
-      noteTabBarHeight(this.appId, stripHeightVp);
+      AsideRegionModel.dropTabs(this.appId);
     }
   }
 
   /** A capsule the keyboard hides covers nothing; its strip keeps its size, so no area change says so. */
   keyboardChanged(): void {
-    if (this.isTabBarCapsule()) {
-      this.noteBottomOcclusion(0);
+    if (this.isTabBarFloating()) {
+      this.noteTabs();
+      this.notePage();
+      this.barsRedrawn();
+    }
+  }
+
+  onWindowChange(): void {
+    this.notePage();
+    this.barsRedrawn();
+  }
+
+  private webAreaX: number = 0;
+  private webAreaY: number = 0;
+
+  private geometry: CapsuleGeometry = new CapsuleGeometry();
+
+  private notePage(): void {
+    const tag = this.currentWebTag;
+    const gpu = this.gpuPages.has(tag);
+    const sides = gpu ? [0, 0] : this.standingStrips(tag);
+    const top = gpu ? 0 : this.getPageNavTop(tag);
+    const bottom = gpu ? 0 : this.getWebBottomPadding(tag);
+    this.geometry.notePage(this.webAreaX + sides[0], this.webAreaY + top,
+      this.webAreaWidthVp - sides[0] - sides[1], this.webAreaHeightVp - top - bottom);
+  }
+
+  private geometryChanged = (): void => {
+    try {
+      syncLxappHostUI(this.appId);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `syncLxappHostUI failed: ${error}`);
+    }
+  };
+
+  /** One set of measurements serves every lxapp: the one in front writes it, not one in sight under its sheet. */
+  private measures(): boolean {
+    return !this.hidden && this.geometry.active();
+  }
+
+  /** In front of all in sight, or null: a sheet lies over the others. */
+  private static front(leaving: LxAppContainer): LxAppContainer | null {
+    let front: LxAppContainer | null = null;
+    LxAppContainer.activeContainers.forEach((container: LxAppContainer) => {
+      if (container !== leaving && !container.hidden && (container.inSheet || front === null || !front.inSheet)) {
+        front = container;
+      }
+    });
+    return front;
+  }
+
+  /** This lxapp is in front again: the shared measurements are its own. */
+  private takeGeometry(): void {
+    this.notePage();
+    this.geometry.take(this.geometryChanged);
+    if (this.tabsHeight >= 0 && this.shouldShowTabBar()) {
+      this.noteTabs();
+    }
+  }
+
+  /** What stayed in sight under this one, as under a sheet, is not told that it is in front. */
+  private handGeometryBack(): void {
+    if (this.geometry.active()) {
+      LxAppContainer.front(this)?.takeGeometry();
+      this.geometry.release();
     }
   }
 
   /** The keyboard hides a capsule, whatever the bar's visibility asks. */
   private capsuleHidden(): boolean {
-    return this.isTabBarCapsule() && this.keyboardOffsetVp > 0;
+    return this.isTabBarFloating() && this.keyboardOffsetVp > 0;
   }
 
-  /** The same rule as getTabBarCoverage, so the bar never shows where no room was kept for it. */
   private shouldShowTabBar(): boolean {
     return (this.tabBarState?.items?.length ?? 0) > 0 && tabBarVisibleOn(this.appId, this.path)
       && !this.isGpuVideoFullscreen();
@@ -1359,22 +1433,6 @@ export struct LxAppContainer {
   }
 
   @Builder
-  private buildInlineNavigationBar(): void {
-    if (this.pageConfig && this.pageConfig.showNavbar) {
-      Stack() {
-        this.renderNavigationBarCore()
-        if (this.shouldRenderOverlayMask()) {
-          this.renderNavigationMaskLayer()
-        }
-      }
-      .width('100%')
-      .height(this.getNavigationBarHeight())
-      .zIndex(this.shouldRenderOverlayMask() ? 10002 : 10)
-      .hitTestBehavior(HitTestMode.Transparent)
-    }
-  }
-
-  @Builder
   private renderNavigationBarCore(): void {
     NavigationBar({
       config: this.pageConfig as NavigationBarState,
@@ -1409,13 +1467,13 @@ export struct LxAppContainer {
       .zIndex(10003)
   }
 
-  /**
-   * Status inset the chrome still has to cover itself: the measured system
-   * avoid area minus whatever part the window manager already applied by
-   * shifting the page root down.
-   */
   private getChromeStatusInset(): number {
-    return Math.max(0, this.statusBarHeight - this.containerTopVp);
+    const top = this.asideState.windowWidth > 0 ? this.asideState.insetTop : SYSTEM_STATUS_BAR_HEIGHT;
+    return Math.max(0, top - this.containerTopVp);
+  }
+
+  private stripClearance(): number {
+    return stripClearance(this.asideState.insetBottom, this.asideState.insetButtons);
   }
 
   private getNavigationBarHeight(): number {
@@ -1651,10 +1709,9 @@ export struct LxAppContainer {
         this.webAreaHeightVp = Number(newValue.height) || 0;
         this.shellHeightVp = this.webAreaHeightVp;
         this.barsRedrawn();
-        notePageOrigin(
-          Number((newValue.globalPosition?.x as number) ?? 0),
-          Number((newValue.globalPosition?.y as number) ?? 0)
-        );
+        this.webAreaX = Number((newValue.globalPosition?.x as number) ?? 0);
+        this.webAreaY = Number((newValue.globalPosition?.y as number) ?? 0);
+        this.notePage();
         this.reportCurrentPageViewport();
       } catch (error) {
         hilog.warn(DOMAIN, TAG, `web area onAreaChange failed: ${error}`);
@@ -1686,6 +1743,7 @@ export struct LxAppContainer {
       this.loadPullDownRefreshState(path);
     }
     this.loadTabBarState();
+    this.notePage();
     this.applyMediaFullscreen();
   }
 
@@ -1922,7 +1980,8 @@ export struct LxAppContainer {
     // state is refreshed at runtime (the per-page cache itself is not @State).
     void this.navbarRefreshKey;
     const top = this.isOverlayWebView(webTag) ? this.getCurrentNavTop() : this.getPageNavTop(webTag);
-    return { top: top, bottom: 0, left: 0, right: 0 } as Padding;
+    const sides = this.isOverlayWebView(webTag) ? [0, 0] : this.standingStrips(webTag);
+    return { top: top, bottom: 0, left: sides[0], right: sides[1] } as Padding;
   }
 
   /** Report the current page's content viewport (web area minus its navbar). */
@@ -1933,22 +1992,13 @@ export struct LxAppContainer {
     this.reportSurfaceViewport(this.webAreaWidthVp, this.webAreaHeightVp - this.getCurrentNavTop());
   }
 
-  private getWebBottomPadding(): number {
-    const hasTabBar = (this.tabBarState?.items?.length ?? 0) > 0;
-    if (!hasTabBar) return 0;
-    // Pushed (non-tab) pages hide the tabbar; reserving there opens a gap
-    // between the navbar and the web area.
-    if (this.tabBarState?.isVisible !== true) return 0;
-    if (this.isTabBarVertical()) return 0; // Side TabBars do not affect vertical spacing
-    // An immersive bar floats over the page, which pads by the page chrome bottom inset.
-    const transparent = this.isTabBarTransparent();
-    if (transparent) {
-      return 0;
-    }
-    // Reserve the TabBar's RENDERED height: configured dimension plus the
-    // home-indicator growth the bar itself applies.
-    const tabBarSize: number = (this.tabBarState?.dimension as number) ?? TAB_BAR_HORIZONTAL_HEIGHT;
-    return tabBarSize + tabBarExtraBottomHeight(this.bottomIndicatorInset, transparent);
+  private stripHeight(): number {
+    const size: number = (this.tabBarState?.dimension as number) ?? TAB_BAR_HORIZONTAL_HEIGHT;
+    return size + tabBarExtraBottomHeight(this.stripClearance(), this.isTabBarTransparent());
+  }
+
+  private getWebBottomPadding(webTag: string): number {
+    return this.tabLayout().webBottom(this.isTabBarOn(webTag), this.keyboardOffsetVp > 0, this.stripHeight());
   }
 
   private shouldRenderNavigationBar(): boolean {
@@ -2508,10 +2558,8 @@ export struct LxAppContainer {
     }
   }
 
-  private hasHandoffBars(): boolean {
-    const hasTop = this.pageConfig?.showNavbar === true;
-    const hasBottom = this.shouldShowTabBar() && !this.isTabBarVertical();
-    return hasTop || hasBottom;
+  private snapshotEdges(): number[] {
+    return snapshotEdges(this.shouldRenderNavigationBar(), this.shouldShowTabBar(), this.capsuleHidden());
   }
 
   private applyBarHandoff(page: GpuPageModel): void {
@@ -2527,7 +2575,7 @@ export struct LxAppContainer {
     this.barPage = page;
     if (this.captureBars(page)) {
       this.armRaise();
-    } else if (!this.hasHandoffBars()) {
+    } else if (this.snapshotEdges().length === 0) {
       this.raiseGpuPage();
     } else {
       // A visible bar failed to snapshot (e.g. still laying out); keep the real bar visible and retry.
@@ -2623,28 +2671,14 @@ export struct LxAppContainer {
   /** Copies each shown bar into the page under its top layer; true when one was handed over. */
   private captureBars(page: GpuPageModel): boolean {
     const surface = page.onScreen;
-    if (surface === null) {
-      return false;
-    }
-    let handed = false;
     this.capsuleCopied = false;
-    for (const edge of [BAR_TOP, BAR_BOTTOM]) {
-      const generation = this.captureBar(page, edge, surface.x, surface.y);
-      if (generation > 0) {
-        this.barSnapshots.set(edge, generation);
-        handed = true;
-      }
-    }
-    return handed;
+    return captureEdges(this.barSnapshots, this.snapshotEdges(),
+      (): void => gpuPageDeclineChromeSnapshot(page.token),
+      (edge: number): number => surface === null ? 0 : this.captureBar(page, edge, surface.x, surface.y));
   }
 
   private captureBar(page: GpuPageModel, edge: number, originX: number, originY: number): number {
     const id = this.barId(edge);
-    // The page draws top and bottom bars only; a side tab bar stays under the raised page.
-    if ((edge === BAR_TOP && !(this.pageConfig?.showNavbar === true)) ||
-      (edge === BAR_BOTTOM && (!this.shouldShowTabBar() || this.isTabBarVertical()))) {
-      return 0;
-    }
     try {
       const rect = componentUtils.getRectangleById(id);
       if (rect.size.width <= 0 || rect.size.height <= 0) {
@@ -2681,7 +2715,7 @@ export struct LxAppContainer {
    *  is none. Its snapshot keeps full alpha while the live capsule is hidden under the top layer. */
   private copyCapsuleInto(bar: Uint8Array, width: number, height: number,
     rect: componentUtils.ComponentInfo): boolean {
-    if (!this.shouldShowCapsuleButton() || this.isTabBarVertical()) {
+    if (!this.shouldShowCapsuleButton()) {
       return false;
     }
     try {
@@ -2730,53 +2764,22 @@ export struct LxAppContainer {
     }
   }
 
-  /** Host bars over a GPU page (top, right, bottom, left), device pixels. */
-  private getGpuChromeInsets(webTag: string): number[] {
-    // A page's full screen flips a field inside the page map, which the build does not observe.
+  private getGpuPageChrome(webTag: string, width: number = 0, height: number = 0): PageChrome {
     void this.gpuChangeKey;
-    const px = (vp: number): number => this.getUIContext().vp2px(vp);
-    return [px(this.getPageNavTop(webTag)), 0, px(this.getTabBarCoverage(webTag)), 0];
+    const scale = this.getUIContext().vp2px(1);
+    const layout = this.tabLayout(width / scale, height / scale);
+    const tabs = this.isTabBarOn(webTag);
+    const keyboard = this.keyboardOffsetVp > 0;
+    return pageChrome(layout, scale, this.getPageNavTop(webTag), tabs, keyboard, this.stripHeight(),
+      webTag === this.currentWebTag ? (): number => this.shownLens(layout) : null);
   }
 
-  /**
-   * The height the tab bar covers at the bottom of the page under webTag when that page shows,
-   * vp. It follows that page, not the current one, so a kept or incoming page keeps its final
-   * size. Unlike the WebView's reservation it counts a transparent bar: a GPU page lies under it.
-   */
-  private getTabBarCoverage(webTag: string): number {
-    const hasTabBar = (this.tabBarState?.items?.length ?? 0) > 0;
-    if (!hasTabBar || this.isTabBarVertical() || this.gpuPages.get(webTag)?.videoFullscreen === true) {
-      return 0;
+  /** Whether the page under webTag shows the bar. */
+  private isTabBarOn(webTag: string): boolean {
+    if ((this.tabBarState?.items?.length ?? 0) === 0 || this.gpuPages.get(webTag)?.videoFullscreen === true) {
+      return false;
     }
-    const extracted = extractWebTag(webTag);
-    if (!tabBarVisibleOn(this.appId, extracted ? extracted.path : this.path)) {
-      return 0;
-    }
-    if (this.isTabBarCapsule()) {
-      return this.capsuleHidden() ? 0 : TAB_BAR_CAPSULE_MARGIN + capsuleOcclusion(this.bottomIndicatorInset);
-    }
-    const tabBarSize: number = (this.tabBarState?.dimension as number) ?? TAB_BAR_HORIZONTAL_HEIGHT;
-    return tabBarSize + tabBarExtraBottomHeight(this.bottomIndicatorInset, this.isTabBarTransparent());
-  }
-
-  /** The capsule over a GPU page, `[width, height, top margin, ...selectionRect]` in device pixels; empty for a strip. */
-  private getGpuTabBarPill(webTag: string): number[] {
-    if (!this.isTabBarCapsule() || this.getTabBarCoverage(webTag) <= 0) {
-      return [];
-    }
-    const px = (vp: number): number => this.getUIContext().vp2px(vp);
-    const width = capsulePillWidth(this.shellWidthVp, this.tabBarState?.items?.length ?? 0,
-      this.tabBarState?.overflowStartIndex ?? -1, this.capsuleTextScale);
-    const pill: number[] = [px(width), px(TAB_BAR_CAPSULE_HEIGHT), px(TAB_BAR_CAPSULE_MARGIN)];
-    if (webTag === this.currentWebTag && this.lensSlot >= 0) {
-      const cell = capsuleCells(this.shellWidthVp, this.tabBarState?.items?.length ?? 0,
-        this.tabBarState?.overflowStartIndex ?? -1, this.capsuleTextScale)[0];
-      const inset = TAB_BAR_CAPSULE_PADDING;
-      const start = inset + this.lensSlot * cell;
-      const left = i18n.isRTL(i18n.System.getSystemLanguage()) ? width - start - cell : start;
-      pill.push(px(left), px(inset), px(cell), px(TAB_BAR_CAPSULE_HEIGHT - 2 * inset));
-    }
-    return pill;
+    return tabBarVisibleOn(this.appId, extractWebTag(webTag)?.path ?? this.path);
   }
 
   /**
@@ -2788,8 +2791,8 @@ export struct LxAppContainer {
     Stack() {
       GpuPage({
         page: page,
-        chromeInsets: this.getGpuChromeInsets(page.webTag),
-        tabBarPill: this.getGpuTabBarPill(page.webTag),
+        chrome: this.getGpuPageChrome(page.webTag),
+        refitChrome: (width: number, height: number): PageChrome => this.getGpuPageChrome(page.webTag, width, height),
         pageVisible: this.isGpuPageShown(page.webTag),
         floor: resolveCanvasColor(this.appId, page.webTag, this.pageAppearanceDark(page.webTag), this.rolesRevision),
         appearanceDark: this.pageAppearanceDark(page.webTag),
@@ -2990,7 +2993,7 @@ export struct LxAppContainer {
   }
 
   private getRenderHeight(webTag: string): string {
-    return this.isOverlayWebView(webTag) ? this.getOverlayHeight() : this.getWebContentHeight();
+    return this.isOverlayWebView(webTag) ? this.getOverlayHeight() : this.getWebContentHeight(webTag);
   }
 
   private getStackHeight(webTag: string): string {
@@ -3061,11 +3064,11 @@ export struct LxAppContainer {
     return 0;
   }
 
-  private getWebContentHeight(): string {
+  private getWebContentHeight(webTag: string): string {
     // ArkWeb fills its border box and ignores component padding, so an
     // opaque visible tabbar must shrink the web height or it covers the
     // page's bottom content.
-    const bottom = this.getWebBottomPadding();
+    const bottom = this.getWebBottomPadding(webTag);
     return bottom > 0 ? `calc(100% - ${bottom}vp)` : '100%';
   }
 
@@ -3088,9 +3091,17 @@ export struct LxAppContainer {
   /** Back from under another lxapp: a surface given up meanwhile comes back with a reveal. */
   onHiddenChanged(): void {
     this.applyMediaFullscreen();
-    if (this.hidden) return;
+    if (this.hidden) {
+      AsideRegionModel.dropTabs(this.appId);
+      this.handGeometryBack();
+      return;
+    }
     // The display may have changed while another app owned the window.
     this.videoDisplayChanged();
+    // Uncovered under a sheet, it is in sight but not in front.
+    if (this.inSheet || LxAppContainer.front(this)?.inSheet !== true) {
+      this.takeGeometry();
+    }
     const page = this.gpuPages.get(this.currentWebTag);
     if (page !== undefined && !page.surfaceKept) {
       GpuPages.reveal(page, () => {});
@@ -3120,22 +3131,31 @@ export struct LxAppContainer {
     return this.isParkedOffscreen(webTag) ? Visibility.Visible : Visibility.Hidden;
   }
 
+  /**
+   * `percent` of the whole pane. A percentage is of the page's own width, which a standing bar
+   * narrows for a WebView, so that one would stop short of the edge.
+   */
+  private slideX(webTag: string, percent: number): string | number {
+    const sides = this.gpuPages.has(webTag) ? [0, 0] : this.standingStrips(webTag);
+    return sides[0] + sides[1] > 0 ? this.tabLayout().space.mainWidth * percent / 100 : `${percent}%`;
+  }
+
   private getWebViewTranslation(webTag: string): TranslateOptions {
     const keyboardTranslateY = this.getKeyboardTranslateY(webTag);
     if (!this.animationInProgress) {
       // Ensure active WebView is at 0, others are moved out if kept alive
       if (webTag === this.currentWebTag) return { x: 0, y: keyboardTranslateY };
-      if (this.isParkedOffscreen(webTag)) return { x: '100%', y: 0 };
+      if (this.isParkedOffscreen(webTag)) return { x: this.slideX(webTag, 100), y: 0 };
       return { x: 0, y: 0 };
     }
 
     if (webTag === this.currentWebTag) {
-      return { x: `${this.currentWebViewTranslateX}%`, y: keyboardTranslateY };
+      return { x: this.slideX(webTag, this.currentWebViewTranslateX), y: keyboardTranslateY };
     }
     if (webTag === this.previousWebTag) {
-      return { x: `${this.previousWebViewTranslateX}%`, y: 0 };
+      return { x: this.slideX(webTag, this.previousWebViewTranslateX), y: 0 };
     }
-    if (this.isParkedOffscreen(webTag)) return { x: '100%', y: 0 };
+    if (this.isParkedOffscreen(webTag)) return { x: this.slideX(webTag, 100), y: 0 };
     return { x: 0, y: 0 };
   }
 
