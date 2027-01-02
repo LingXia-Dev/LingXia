@@ -1549,14 +1549,15 @@ export struct LxAppContainer {
   RefreshHeaderBuilder() {
     // Refresh hangs the header off the top of the web stack, which sits under
     // the page's navbar; shift it by that inset so it shows in the strip the
-    // pull opens. A margin would only grow the header upward, out of sight.
+    // pull opens, or by the status bar where the page has none, as it stands now:
+    // a turn can hide it. A margin would only grow the header upward, out of sight.
     RefreshHeader({
       isRefreshing: this.isRefreshing,
       pullProgress: Math.min(1, this.pullOffsetVp / PULL_TRIGGER_VP),
       spinnerColor: resolveRefreshIndicatorColor(this.appId, this.appearanceDark, this.rolesRevision,
         this.currentGpuChrome()?.accent ?? 0)
     })
-      .offset({ y: this.getCurrentNavTop() })
+      .offset({ y: this.getCurrentNavTop() || Math.max(0, this.asideState.stripTop - this.containerTopVp) })
       // A GPU page reaches under the navbar, so moved down it still covers this strip.
       .zIndex(1)
       .hitTestBehavior(HitTestMode.None)
