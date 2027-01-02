@@ -23,6 +23,7 @@ export const jinshuViewParts = {
   file: 'view',
   columns: 'view',
   customBlock: 'view',
+  endMark: 'text',
 } as const;
 
 /** The document's typography and rhythm, in Liuli's theme roles and scale names. */
@@ -44,6 +45,11 @@ export const jinshuViewRecipe = {
     row: 'w-full items-center',
     measure: 'w-full max-w-[65ch]',
     wide: 'w-full',
+  },
+  /** `scrollable`: under the last block once the reader has scrolled there. Its room is kept, so nothing moves. */
+  endMark: {
+    base: 'select-none pt-8 pb-6 text-center text-footnote text-muted transition-opacity duration-base ease-standard',
+    hidden: 'opacity-0',
   },
   skeleton: {
     base: 'gap-4 py-2',

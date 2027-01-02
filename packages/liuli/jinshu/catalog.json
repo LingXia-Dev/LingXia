@@ -1077,7 +1077,7 @@
           "name": "scrollable",
           "type": "boolean",
           "required": false,
-          "description": "Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built.",
+          "description": "Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Scrolled to its end, it says so under the last block; one that fits says nothing. Text selection reaches only the blocks built.",
           "default": "false"
         },
         {
@@ -1131,7 +1131,8 @@
         "audio": "view",
         "file": "view",
         "columns": "view",
-        "customBlock": "view"
+        "customBlock": "view",
+        "endMark": "text"
       },
       "accessibility": {
         "pattern": null,

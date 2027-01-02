@@ -586,7 +586,8 @@ export function render() { const screen = screenOf(useEnv()); return <page>{bloc
 const rowsOf = (page, count) => {
   const holder = page.queryAll(n => (n.children?.length ?? 0) >= count && n.tag !== 'text').find(n => n.children.length - count <= 2);
   assert.ok(holder, `${count} rows`);
-  return holder.children.slice(-count);
+  // A scrolling reader ends in its end mark.
+  return holder.children.filter(row => row.key !== 'key:"#end"').slice(-count);
 };
 
 test('no block or inline takes more than it is weighed at, whole or small, nor stands lower than it is thought to, in any host', async () => {

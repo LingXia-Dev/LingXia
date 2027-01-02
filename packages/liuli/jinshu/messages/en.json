@@ -2003,6 +2003,10 @@
     "defaultMessage": "{count, plural, one {# page} other {# pages}}",
     "description": "A file block's page count."
   },
+  "@jinshu.view.end": {
+    "defaultMessage": "You've reached the end",
+    "description": "Quiet line under the last block, shown once a long document is scrolled to its end."
+  },
   "@jinshu.view.fromStart": {
     "defaultMessage": "Start from the beginning",
     "description": "Button that dismisses the resume bar and stays at the start."
