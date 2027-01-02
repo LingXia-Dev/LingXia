@@ -2232,11 +2232,16 @@ pub fn adapter_record(info: &wgpu::AdapterInfo) -> String {
         // All three compiler and Vulkan layout workarounds must be linked to enter probation.
         return format!("{record}|lod0+bflags+flatac");
     }
+    #[cfg(target_env = "ohos")]
+    if super::sentinel::is_harmony_maleoon(&record) && maleoon::omits_empty_binding_flags() {
+        return format!("{record}|bflags");
+    }
     record
 }
 
 #[cfg(any(
     target_os = "android",
+    target_env = "ohos",
     all(test, not(any(target_vendor = "apple", target_arch = "wasm32")))
 ))]
 mod maleoon;

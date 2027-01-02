@@ -86,13 +86,16 @@ fn atomic_access_chain_is_chained() -> Option<bool> {
 }
 
 #[cfg(any(target_os = "android", target_env = "ohos"))]
-fn omits_empty_binding_flags() -> bool {
-    let probed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-        vulkan_probe::binding_flag_chains,
-    ))
-    .ok()
-    .flatten();
-    matches!(probed, Some((false, true)))
+pub(super) fn omits_empty_binding_flags() -> bool {
+    static OMITS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OMITS.get_or_init(|| {
+        let probed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+            vulkan_probe::binding_flag_chains,
+        ))
+        .ok()
+        .flatten();
+        matches!(probed, Some((false, true)))
+    })
 }
 
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
@@ -147,6 +150,9 @@ mod vulkan_probe {
             out.limits.min_storage_buffer_offset_alignment = 256;
             out.limits.non_coherent_atom_size = 64;
             out.limits.max_bound_descriptor_sets = 4;
+            // wgpu-hal takes one of these off for the position: zero panics in a debug build.
+            out.limits.max_vertex_output_components = 64;
+            out.limits.max_fragment_input_components = 64;
             out.limits.max_per_stage_descriptor_uniform_buffers = 12;
             out.limits.max_descriptor_set_uniform_buffers = 12;
             unsafe { props.write(out) };
