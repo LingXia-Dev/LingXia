@@ -1,4 +1,5 @@
 mod actions;
+pub(crate) mod guest_prompt;
 mod info;
 mod network;
 mod permission;

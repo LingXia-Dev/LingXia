@@ -652,6 +652,7 @@ impl NativeHost for Platform {
                     &deliver_at,
                     &request.silent.to_string(),
                     &request.post_when_frontmost.to_string(),
+                    &request.may_prompt.to_string(),
                 ],
             )?;
             crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)

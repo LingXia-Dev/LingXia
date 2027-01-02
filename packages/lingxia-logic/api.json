@@ -5581,7 +5581,7 @@
         "throws": [
           {
             "code": "E_PERMISSION_DENIED",
-            "when": "A guest lxapp's `target` names anything but itself."
+            "when": "A guest lxapp's `target` names anything but itself, or its post would prompt for the permission while it is off screen or a second time this launch."
           }
         ]
       },
@@ -16789,7 +16789,7 @@
             "throws": [
               {
                 "code": "E_PERMISSION_DENIED",
-                "when": "A guest lxapp's `target` names anything but itself."
+                "when": "A guest lxapp's `target` names anything but itself, or its post would prompt for the permission while it is off screen or a second time this launch."
               }
             ]
           }

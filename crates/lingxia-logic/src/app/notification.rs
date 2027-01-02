@@ -1,13 +1,11 @@
 use crate::authorization::{self, AttentionScope, LogicRoute};
-use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
-use lingxia_platform::traits::app_runtime::LocalNotificationShow;
+use crate::device::guest_prompt;
+use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
+use lingxia_platform::traits::app_runtime::{LocalNotificationShow, LocalNotificationStatus};
 use lingxia_platform::traits::permissions::{PermissionState, Permissions};
 use lingxia_platform::traits::prelude::*;
 use lingxia_service::navigation::{self, NavigationError, intent};
-use lxapp::LxApp;
 use rong::{FromJSObject, HostError, JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError};
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_ID_CHARS: usize = 64;
@@ -88,54 +86,17 @@ pub(crate) async fn request_notification_permission(ctx: JSContext) -> JSResult<
         if current != PermissionState::NotAsked {
             return Ok(current.as_str().to_string());
         }
-        guest_prompt::claim(&app, "lx.device.permission.request")?;
+        guest_prompt::claim(
+            &app,
+            "lx.device.permission.request",
+            "notifications",
+            app.is_on_screen(),
+        )?;
     }
     let state =
         crate::device::unanswered_is_default(runtime.request_notification_permission().await)
             .map_err(js_error)?;
     Ok(state.as_str().to_string())
-}
-
-/// One OS prompt per guest session, and only while that guest is open.
-mod guest_prompt {
-    use super::*;
-
-    fn prompted() -> &'static Mutex<HashSet<(String, u64)>> {
-        static PROMPTED: std::sync::OnceLock<Mutex<HashSet<(String, u64)>>> =
-            std::sync::OnceLock::new();
-        PROMPTED.get_or_init(|| Mutex::new(HashSet::new()))
-    }
-
-    pub(super) fn claim(app: &Arc<LxApp>, route: &str) -> JSResult<()> {
-        if lxapp::open_region(&app.appid).is_none() {
-            return Err(refused(format!(
-                "{route}: a guest lxapp may ask for notification permission only while it is open"
-            )));
-        }
-        let first = prompted()
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert((app.appid.clone(), app.session_id()));
-        if !first {
-            return Err(refused(format!(
-                "{route}: this lxapp already asked for notification permission in this launch"
-            )));
-        }
-        Ok(())
-    }
-
-    /// Hand the claim back when the platform answered without asking the OS,
-    /// e.g. a show suppressed because the product is frontmost.
-    pub(super) fn release(app: &Arc<LxApp>) {
-        prompted()
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .remove(&(app.appid.clone(), app.session_id()));
-    }
-
-    fn refused(detail: String) -> RongJSError {
-        js_error_from_business_code_with_detail(3000, detail)
-    }
 }
 
 async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
@@ -156,19 +117,30 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     crate::capability::require(&ctx, "host.notification")?;
     let app = invocation.lxapp();
     let runtime = app.platform.clone();
+    let has_banner = crate::capability::exposes(&ctx, "host.banner");
+    // Where there is no banner to show it in, `banner` posts it instead.
+    let post_when_frontmost = request.when_frontmost == WhenFrontmost::System
+        || (request.when_frontmost == WhenFrontmost::Banner && !has_banner);
     let mut claimed = false;
-    if scope.owner().is_some() {
-        // A post the OS has no answer for yet prompts on some platforms; for
-        // a guest that is its one prompt, under the same rule.
-        if runtime.notification_permission().await.map_err(js_error)? == PermissionState::NotAsked {
-            guest_prompt::claim(&app, "lx.host.notification.show")?;
-            claimed = true;
+    let mut refusal = None;
+    // A post the OS has no answer for yet prompts on some platforms; for a guest that is its one
+    // prompt, under the same rule. Only the platform knows whether it comes to that.
+    if scope.owner().is_some()
+        && runtime.notification_permission().await.map_err(js_error)? == PermissionState::NotAsked
+    {
+        match guest_prompt::claim(
+            &app,
+            "lx.host.notification.show",
+            "notifications",
+            app.is_on_screen(),
+        ) {
+            Ok(()) => claimed = true,
+            Err(error) => refusal = Some(error),
         }
     }
     let id = request.id.clone();
     let platform_id = scope.platform_id(&request.id);
     let banner_text = (request.title.clone(), request.body.clone());
-    let has_banner = crate::capability::exposes(&ctx, "host.banner");
     // Persist the target before the OS is told anything, so a tap can never
     // arrive ahead of the record that explains it.
     let staged =
@@ -180,23 +152,25 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         activation_token: staged.token.clone(),
         deliver_at_ms: request.deliver_at_ms,
         silent: request.silent,
-        // Where there is no banner to show it in, `banner` posts it instead.
-        post_when_frontmost: request.when_frontmost == WhenFrontmost::System
-            || (request.when_frontmost == WhenFrontmost::Banner && !has_banner),
+        post_when_frontmost,
+        may_prompt: refusal.is_none(),
     };
     let status = runtime
         .show_notification(&platform_request)
         .await
         .map_err(js_error);
     match status {
+        Ok(LocalNotificationStatus::Unasked) => {
+            intent::rollback(&staged);
+            Err(refusal.unwrap_or_else(|| js_internal_error("the permission was not asked for")))
+        }
         Ok(status) => {
             let mut delivery = status.as_str();
-            if status == lingxia_platform::traits::app_runtime::LocalNotificationStatus::Suppressed
-            {
+            if status == LocalNotificationStatus::Suppressed {
                 // Nothing was posted, so nothing may resolve this token later.
                 intent::rollback(&staged);
                 if claimed {
-                    guest_prompt::release(&app);
+                    guest_prompt::release(&app, "notifications");
                 }
                 if request.when_frontmost == WhenFrontmost::Banner && has_banner {
                     let (title, body) = banner_text;

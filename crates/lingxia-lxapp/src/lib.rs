@@ -184,10 +184,11 @@ pub use lxapp::{
         set_registry_change_listener as set_lxapp_registry_change_listener,
     },
     release_retained_surfaces, reopen_in_place, resolve_open_channel, restart_lxapp,
-    resume_lxapp_admission, set_display_language_preference, set_display_language_preference_in,
-    set_host_appearance_preference, shell_presence, shell_surface_key, show_lxapp_in_region,
-    shutdown_lxapps_except, someone_looks_on, subscribe_display_language_effective,
-    subscribe_display_language_state, tabbar, terminate_lxapp, theme_for, try_get, uninstall_lxapp,
+    resume_lxapp_admission, set_app_in_front, set_display_language_preference,
+    set_display_language_preference_in, set_host_appearance_preference, shell_presence,
+    shell_surface_key, show_lxapp_in_region, shutdown_lxapps_except, someone_looks_on,
+    subscribe_display_language_effective, subscribe_display_language_state, tabbar,
+    terminate_lxapp, theme_for, try_get, uninstall_lxapp,
 };
 pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
@@ -241,9 +242,8 @@ pub use update::{
 };
 #[cfg(feature = "webview")]
 pub use web_navigation::{
-    set_app_in_front, url_surface_dialog_closed, url_surface_dialog_title,
-    url_surface_keep_site_answer, url_surface_loads, url_surface_person_acted,
-    url_surface_site_answer, web_content_may_not_open,
+    url_surface_dialog_closed, url_surface_dialog_title, url_surface_keep_site_answer,
+    url_surface_loads, url_surface_person_acted, url_surface_site_answer, web_content_may_not_open,
 };
 
 // Re-export for internal crate usage

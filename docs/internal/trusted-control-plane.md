@@ -256,9 +256,11 @@ class, never from a payload:
   is the Control app's.
 - A guest may hold 32 notifications and 3 banners; a banner is up 60 s at
   most and waits behind the product's, so a guest cannot hold the one slot.
-- A guest spends the product's notification permission at most once per
-  session, only while open; a show the platform suppressed without asking
-  returns the claim.
+- A guest causes at most one prompt per permission and session, notifications
+  included, and only while it is on screen (`LxApp::is_on_screen`). Being refused
+  one, or a show the platform suppressed without asking, leaves it its prompt. A
+  show that may not prompt (`LocalNotificationShow::may_prompt`) still goes as far
+  as the platform takes it without one.
 - A guest opens the system settings (`lx.device.permission.openSettings`) only
   while it is shown: open but hidden, it could pull the person out of another app.
 - A guest's banner carries its name and icon, so it cannot pass as the

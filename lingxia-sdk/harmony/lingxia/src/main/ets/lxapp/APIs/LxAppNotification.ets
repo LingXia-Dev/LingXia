@@ -141,7 +141,8 @@ export class LxAppNotification {
     activationToken: string,
     deliverAtMs: number,
     silent: boolean,
-    postWhenFrontmost: boolean
+    postWhenFrontmost: boolean,
+    mayPrompt: boolean
   ): Promise<string> {
     const ctx = Lingxia.context;
     if (!ctx) {
@@ -152,6 +153,9 @@ export class LxAppNotification {
       // Still an upsert: whatever the id held must not outlive this call.
       await LxAppNotification.remove(id);
       return 'suppressed';
+    }
+    if (!mayPrompt && await LxAppNotification.currentPermission() === 'default') {
+      return 'unasked';
     }
     const permission = await LxAppNotification.ensurePermission();
     if (permission !== 'granted') {
@@ -245,10 +249,11 @@ export class LxAppNotification {
     activationToken: string,
     deliverAtMs: string,
     silent: boolean,
-    postWhenFrontmost: boolean
+    postWhenFrontmost: boolean,
+    mayPrompt: boolean
   ): void {
     LxAppNotification.post(id, title, body, String(activationToken ?? '').trim(), Number(deliverAtMs),
-      silent, postWhenFrontmost)
+      silent, postWhenFrontmost, mayPrompt)
       .then((word: string) => LxAppNotification.done(callbackId, word))
       .catch((error: Object) => error instanceof NotSupportedError
         ? LxAppNotification.unsupported(callbackId, `show: ${(error as Error).message}`)
