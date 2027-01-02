@@ -1,4 +1,4 @@
-import { Fragment, SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useEnv, useLocal, useRef, type Child, type Local } from '@lingxia/view';
+import { SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useEnv, useLocal, useRef, type Child, type Local } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { usePaneResize } from '../internal/paneResize';
 import { IconButton } from '../IconButton/IconButton';
@@ -39,7 +39,7 @@ export interface ListDetailListProps {
 export interface ListDetailDetailProps {
   /** The chosen record's title, as the detail pane's name; the detail shows its own heading. */
   title?: string;
-  /** Shown beside the list while nothing is chosen, on a wide screen: what choosing a row will show. */
+  /** Mounts when the empty detail first appears, keeps its state across resizes and unmounts when a row is selected. */
   placeholder?: Child;
   /** Actions on the chosen record, such as Approve: a row under the detail, outside its scroll, so they stay in view. */
   actions?: Child;
@@ -149,57 +149,60 @@ export function ListDetailDetail({ title, placeholder, actions, children, classN
   if (!ctx) throw Error('ListDetail.Detail must be rendered inside <ListDetail>');
   const { selected } = ctx;
   const hasSelection = selected !== null;
-  const hidden = ctx.isCompact && !hasSelection;
+  const hasShownEmpty = useRef(false);
+  hasShownEmpty.current = !hasSelection && (!ctx.isCompact || hasShownEmpty.current);
   const wasSelected = useRef(false);
   const entering = hasSelection && !wasSelected.current;
   wasSelected.current = hasSelection;
-  const pane = (
+  const testId = ctx.testId && `${ctx.testId}-detail`;
+  const base = cx(r.detail.base, className);
+  const style = ctx.hingeGapWidth > 0 && !ctx.isCollapsed ? { marginInlineStart: ctx.hingeGapWidth } : undefined;
+  // Distinct keys let the record play its exit on Back.
+  const pane = hasSelection ? (
     <view
+      key="record"
       role="group"
       aria-label={title ?? ctx.listLabel}
-      aria-hidden={hidden}
-      inert={hidden}
-      data-testid={ctx.testId && `${ctx.testId}-detail`}
-      className={cx(
-        r.detail.base,
-        hasSelection && r.detail.transition,
-        ctx.isCompact && hasSelection && r.detail.compact,
-        ctx.isCompact && entering && r.detail.entering,
-        className,
-        hidden && r.detail.hidden,
-      )}
-      style={ctx.hingeGapWidth > 0 && !ctx.isCollapsed ? { marginInlineStart: ctx.hingeGapWidth } : undefined}
+      data-testid={testId}
+      className={cx(base, r.detail.transition, ctx.isCompact && r.detail.compact, ctx.isCompact && entering && r.detail.entering)}
+      style={style}
     >
-      {ctx.isCompact && hasSelection && (
+      {ctx.isCompact && (
         <view className={r.back.base}>
           {ctx.canGoBack && (
             <Button label={ctx.listLabel} startIcon="chevron-start" variant="ghost" size="sm" width="content" className={r.back.button} onClick={ctx.clearSelection} data-testid={ctx.testId && `${ctx.testId}-back`} />
           )}
         </view>
       )}
-      {hasSelection && (
-        <scroll key={selected} className={r.scroll.base}>
-          <view className={cx(
-            r.detailInner.base,
-            ctx.isCompact ? r.detailInner.compact : r.detailInner.regular,
-            ctx.isCollapsed && r.detailInner.collapsible,
-            !ctx.isCompact && r.detailInner.width[ctx.contentWidth],
-          )}>{children}</view>
-        </scroll>
-      )}
-      {!ctx.isCompact && !hasSelection && <view className={r.placeholder.base}>{placeholder ?? null}</view>}
-      {hasSelection && actions !== undefined && (
+      <scroll key={selected} className={r.scroll.base}>
+        <view className={cx(
+          r.detailInner.base,
+          ctx.isCompact ? r.detailInner.compact : r.detailInner.regular,
+          ctx.isCollapsed && r.detailInner.collapsible,
+          !ctx.isCompact && r.detailInner.width[ctx.contentWidth],
+        )}>{children}</view>
+      </scroll>
+      {actions !== undefined && (
         <view className={cx(r.actions.base, ctx.isCompact ? r.actions.compact : r.actions.regular)} data-testid={ctx.testId && `${ctx.testId}-actions`}>{actions}</view>
       )}
       {ctx.isCollapsed && <SidebarButton className={r.sidebar.inDetail} />}
     </view>
+  ) : (
+    <view
+      key="empty"
+      role="group"
+      aria-label={title ?? ctx.listLabel}
+      aria-hidden={ctx.isCompact}
+      inert={ctx.isCompact}
+      data-testid={testId}
+      className={cx(base, ctx.isCompact && r.detail.hidden)}
+      style={style}
+    >
+      {hasShownEmpty.current && <view className={r.placeholder.base}>{placeholder ?? null}</view>}
+      {ctx.isCollapsed && <SidebarButton className={r.sidebar.inDetail} />}
+    </view>
   );
-  // Back can draw the departing record only if the empty pane has a different identity.
-  return (
-    <SizeClassScope value="compact">
-      <Fragment key={hasSelection ? 'record' : 'empty'}>{pane}</Fragment>
-    </SizeClassScope>
-  );
+  return <SizeClassScope value="compact">{pane}</SizeClassScope>;
 }
 
 /**

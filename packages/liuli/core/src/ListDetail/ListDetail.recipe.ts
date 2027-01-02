@@ -48,7 +48,7 @@ export const listDetailRecipe = {
     transition: 'transition-transform duration-slow ease-standard',
     compact: 'bg-canvas motion-safe:exit:translate-x-full rtl:motion-safe:exit:-translate-x-full',
     entering: 'motion-safe:starting:translate-x-full rtl:motion-safe:starting:-translate-x-full',
-    hidden: 'hidden',
+    hidden: 'absolute inset-0 opacity-0 pointer-events-none',
   },
   /** Phone: the way back, over the detail and outside its scroll. */
   back: {

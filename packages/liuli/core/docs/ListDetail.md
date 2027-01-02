@@ -8,7 +8,7 @@ A list and the detail of the row chosen in it: side by side on a wide screen, on
 import { ListDetailList, ListDetailDetail, ListDetail } from '@liulidesign/core/ListDetail';
 ```
 
-ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row's id. On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. With `resizable` the list's edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.
+ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row's id. On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. The list and selected record keep edits and scroll positions across resizes and folds. The placeholder does too until a row is selected. Choosing a different row starts the detail at the top. A deep link that sets the value opens the record directly. With `resizable` the list's edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.
 
 ## Examples
 
@@ -147,7 +147,7 @@ export function Workspace() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | `string` |  | The chosen record's title, as the detail pane's name; the detail shows its own heading. |
-| `placeholder` | `Child` |  | Shown beside the list while nothing is chosen, on a wide screen: what choosing a row will show. |
+| `placeholder` | `Child` |  | Mounts when the empty detail first appears, keeps its state across resizes and unmounts when a row is selected. |
 | `actions` | `Child` |  | Actions on the chosen record, such as Approve: a row under the detail, outside its scroll, so they stay in view. |
 | `children` | `Child` |  | The chosen record's detail; it scrolls on its own and starts at its top for each new choice. |
 | `className` | `string` |  |  |

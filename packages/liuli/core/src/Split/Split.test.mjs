@@ -1,3 +1,4 @@
+import { scrollPanes } from '../testing/paneScroll.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
@@ -100,6 +101,7 @@ const editorSplit = mode => `
     const scroll = useElement();
     const field = useElement();
     return <scroll ref={scroll} data-testid={name + '-scroll'}>
+      <view className="h-400" />
       <button data-testid={name} onClick={() => count.set(count.value + 1)}>{count.value}</button>
       <input ref={field} data-testid={name + '-draft'} aria-label={name} bind={draft} />
       <text data-testid={name + '-size'}>{useEnv().sizeClass}</text>
@@ -134,6 +136,7 @@ test('Both panes keep edits and element ids through stacking, a vertical hinge a
   const screen = await renderPage(editorSplit('stack'), regularWide);
   const primary = edit(screen, 'primary');
   const aside = edit(screen, 'aside');
+  const checkScroll = scrollPanes(screen, 73, 128);
   const vertical = { env: {
     ...regularWide.env, direction: 'rtl',
     hinge: { x: 380, y: 0, width: 12, height: 768, orientation: 'vertical', posture: 'flat' },
@@ -145,6 +148,7 @@ test('Both panes keep edits and element ids through stacking, a vertical hinge a
     [tabletopFold, 'regular', 'regular'], [flat, 'regular', 'compact'],
   ]) {
     screen.rerender(next);
+    checkScroll();
     assert.deepEqual(paneState(screen, 'primary'), primary);
     assert.deepEqual(paneState(screen, 'aside'), aside);
     assert.equal(textOf(screen.getByTestId('primary-size')), primarySize);

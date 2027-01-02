@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row\'s id. ' +
     'On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. ' +
     'On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. ' +
-    'Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. ' +
+    'The list and selected record keep edits and scroll positions across resizes and folds. The placeholder does too until a row is selected. Choosing a different row starts the detail at the top. A deep link that sets the value opens the record directly. ' +
     'With `resizable` the list\'s edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.',
   keywords: ['list detail', 'master detail', 'two pane', 'split view', 'sidebar layout', 'workspace', 'adaptive', 'foldable'],
   propsType: 'ListDetailProps',

@@ -1,3 +1,4 @@
+import { scrollPanes } from '../testing/paneScroll.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
@@ -46,26 +47,22 @@ test('At a fold the list takes the start leaf, in either direction, and the deta
   }
 });
 
-function assertHiddenList({ props }) {
+function assertHiddenPane({ props }) {
   assert.notEqual(props.display, 'none');
   assert.deepEqual([props.position, props.opacity, props.inert, props.ariaHidden, props.pointerEvents], ['absolute', 0, 1, 1, 'none']);
 }
 
-function assertEmptyDetail({ props, children }) {
-  assert.deepEqual([props.display, props.ariaHidden, props.inert, children.length], ['none', 1, 1, 0]);
-}
-
 test('Orders, phone: a row opens its record over the list, which stays mounted; the back button returns', async () => {
   const screen = await renderExample('ListDetail/ListDetail', 'Orders', phone);
-  assertEmptyDetail(panes(screen, 'orders')[1]);
+  assertHiddenPane(panes(screen, 'orders')[1]);
   screen.press(screen.getByTestId('order-ord-101'));
-  assertHiddenList(panes(screen, 'orders')[0]);
+  assertHiddenPane(panes(screen, 'orders')[0]);
   const heading = screen.queryAll(n => n.tag === 'text' && n.props.role === 'heading')[0];
   assert.equal(textOf(heading), 'Order #101');
   const back = screen.getByTestId('orders-back');
   assert.equal(back.props.ariaLabel, 'Orders', 'named for where it leads');
   screen.press(back);
-  assertEmptyDetail(panes(screen, 'orders')[1]);
+  assertHiddenPane(panes(screen, 'orders')[1]);
   assert.notEqual(panes(screen, 'orders')[0].props.display, 'none');
   assert.notEqual(panes(screen, 'orders')[0].props.inert, 1);
 });
@@ -86,7 +83,7 @@ test('Workspace: the sidebar button hides the list from the list itself, and bri
   assert.equal(toggle().props.ariaLabel, 'Hide Mail');
   assert.ok(inside(toggle(), screen.getByTestId('workspace-list')), 'on the list it hides');
   screen.press(toggle());
-  assertHiddenList(panes(screen, 'workspace')[0]);
+  assertHiddenPane(panes(screen, 'workspace')[0]);
   assert.equal(toggle().props.ariaLabel, 'Show Mail', 'named for what it will do');
   assert.ok(inside(toggle(), screen.getByTestId('workspace-detail')), 'where the list stood');
   assert.equal(textOf(screen.getByTestId('workspace-title')), 'Inbox', 'the detail keeps its record');
@@ -140,6 +137,7 @@ const records = `
     const field = useElement();
     const button = useElement();
     return <view>
+      {name !== 'actions' && <view className="h-400" />}
       <button ref={button} data-testid={name} onClick={() => count.set(count.value + 1)}>{count.value}</button>
       <input ref={field} data-testid={name + '-draft'} aria-label={name} bind={draft} />
       <text data-testid={name + '-size'}>{useEnv().sizeClass}</text>
@@ -155,7 +153,7 @@ const records = `
           <button data-testid="first" onClick={() => selected.set('a')}>First</button>
           <button data-testid="second" onClick={() => selected.set('b')}>Second</button>
         </ListDetail.List>
-        <ListDetail.Detail placeholder={<Pane name="empty" />} actions={<Pane name="actions" />}>
+        <ListDetail.Detail placeholder={<scroll><Pane name="empty" /></scroll>} actions={<Pane name="actions" />}>
           <Pane name="detail" />
         </ListDetail.Detail>
       </ListDetail>
@@ -180,22 +178,33 @@ test('List and selected detail keep edits and element ids through width, folds a
   }
   const state = () => ['list', 'detail', 'actions'].map(name => paneState(screen, name));
   const before = state();
+  const checkScroll = scrollPanes(screen, 42, 137);
   const scrolls = () => screen.queryAll(n => n.tag === 'scroll').map(n => n.key);
   assert.deepEqual(scrolls(), ['', 'a']);
   const flat = { env: { ...wide.env, hinge: null } };
   const half = { env: { ...wide.env, hinge: { x: 0, y: 370, width: 1024, height: 16, orientation: 'horizontal', posture: 'half-opened' } } };
   for (const next of [phone, wide, fold('rtl'), flat, half, flat]) {
     screen.rerender(next);
+    checkScroll();
     assert.deepEqual(state(), before);
     assert.deepEqual(scrolls(), ['', 'a']);
     assert.equal(screen.getByTestId('rows-detail').props.stateStyles?.starting, undefined);
   }
   for (const hidden of [true, false]) {
     press('rows-sidebar');
+    checkScroll();
     assert.deepEqual(state(), before);
     assert.deepEqual(scrolls(), ['', 'a']);
     assert.equal(screen.queryAll(n => n.testId === 'rows-handle').length, hidden ? 0 : 1);
   }
+  press('rows-sidebar');
+  for (const next of [phone, wide]) {
+    screen.rerender(next);
+    assertHiddenPane(panes(screen, 'rows')[0]);
+    checkScroll();
+    assert.deepEqual(state(), before);
+  }
+  press('rows-sidebar');
   press('second');
   assert.deepEqual(scrolls(), ['', 'b']);
   assert.deepEqual(paneState(screen, 'list'), before[0]);
@@ -205,11 +214,11 @@ test('List and selected detail keep edits and element ids through width, folds a
   assert.notEqual(fresh.button, before[1].button);
 });
 
-test('Only choosing a row and going Back slide the panes, and an empty phone detail mounts no content', async () => {
+test('Only choosing a row and going Back slide the panes, and a phone hides the placeholder', async () => {
   const screen = await renderPage(records, phone);
   const noDetail = () => {
-    assert.equal(screen.queryAll(n => ['empty', 'detail', 'actions', 'rows-back'].includes(n.testId)).length, 0);
-    assertEmptyDetail(panes(screen, 'rows')[1]);
+    assert.equal(screen.queryAll(n => ['detail', 'actions', 'rows-back'].includes(n.testId)).length, 0);
+    assertHiddenPane(panes(screen, 'rows')[1]);
   };
   noDetail();
   screen.press(screen.getByTestId('list'));
@@ -221,7 +230,9 @@ test('Only choosing a row and going Back slide the panes, and an empty phone det
   assert.ok(selected.props.stateStyles.exit);
   assert.deepEqual(paneState(screen, 'list'), list);
   screen.rerender(wide);
-  assert.equal(screen.getByTestId('rows-detail').key, selected.key);
+  const widened = screen.getByTestId('rows-detail');
+  assert.equal(widened.key, selected.key);
+  assert.equal(widened.props.stateStyles?.exit, undefined);
   screen.rerender(phone);
   assert.equal(screen.getByTestId('rows-detail').props.stateStyles?.starting, undefined);
   screen.requestLeave('back');
@@ -235,4 +246,43 @@ test('Only choosing a row and going Back slide the panes, and an empty phone det
   noDetail();
   assert.equal(screen.getByTestId('rows-list').props.stateStyles?.starting, undefined);
   assert.deepEqual(paneState(screen, 'list'), list);
+});
+
+test('The placeholder mounts when the empty detail appears and unmounts when a record opens', async () => {
+  const screen = await renderPage(records, phone);
+  const absent = () => assert.equal(screen.queryAll(node => node.testId === 'empty').length, 0);
+  absent();
+  screen.rerender(wide);
+  screen.type(screen.getByTestId('empty-draft'), 'discard');
+  screen.press(screen.getByTestId('first'));
+  absent();
+  screen.rerender(phone);
+  absent();
+  screen.requestLeave('back');
+  absent();
+  screen.rerender(wide);
+  assert.equal(paneState(screen, 'empty').draft, '');
+});
+
+test('With no selection the list and placeholder keep edits and offsets while hidden and across widths', async () => {
+  const screen = await renderPage(records, wide);
+  for (const name of ['list', 'empty']) {
+    screen.press(screen.getByTestId(name));
+    screen.type(screen.getByTestId(name + '-draft'), name + ' draft');
+  }
+  const state = () => ['list', 'empty'].map(name => paneState(screen, name));
+  const before = state();
+  const checkScroll = scrollPanes(screen, 67, 103);
+  for (const collapsed of [false, true]) {
+    if (collapsed) screen.press(screen.getByTestId('rows-sidebar'));
+    for (const next of [phone, wide, fold('ltr'), { env: { ...wide.env, hinge: null } }]) {
+      screen.rerender(next);
+      checkScroll();
+      assert.deepEqual(state(), before);
+      const [list, detail] = panes(screen, 'rows');
+      assert.equal(list.props.inert === 1, collapsed && next !== phone);
+      assert.equal(detail.props.ariaHidden === 1, next === phone);
+      assert.equal(detail.props.inert === 1, next === phone);
+    }
+  }
 });
