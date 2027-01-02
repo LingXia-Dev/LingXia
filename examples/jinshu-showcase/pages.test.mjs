@@ -10,6 +10,7 @@ const pages = lxappPages(gallery).map(page => page.name);
 
 const forms = {
   phone: { env: { sizeClass: 'compact', viewport: { width: 393, height: 852 } } },
+  upright: { env: { sizeClass: 'regular', viewport: { width: 674, height: 1077 } } },
   desk: { env: { sizeClass: 'regular', viewport: { width: 1280, height: 800 } } },
 };
 
@@ -198,3 +199,16 @@ for (const [form, input] of Object.entries(forms)) {
     assert.deepEqual(ran, ['typos']);
   });
 }
+
+test('home: a preview stands beside the list only where there is room to read it', async () => {
+  for (const [env, shown] of [
+    [forms.phone.env, false],
+    [forms.upright.env, false],
+    [forms.desk.env, true],
+    // A book-folded device splits at its fold, whatever its width.
+    [{ sizeClass: 'regular', viewport: { width: 784, height: 820 }, hinge: { x: 392, y: 0, width: 0, height: 820, orientation: 'vertical' } }, true],
+  ]) {
+    const screen = await render(resolve(gallery, 'pages/home/index.tsx'), { env, data: defaultData, actions: {}, channels: mockChannels });
+    assert.equal(screen.queryByTestId('doc-preview') !== null, shown, JSON.stringify(env));
+  }
+});

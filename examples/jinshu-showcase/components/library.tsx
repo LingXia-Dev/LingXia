@@ -16,6 +16,9 @@ const CUSTOM_BLOCKS = { 'x-demo-quiz': QuizBlockView };
 const KIND_ICON: Record<string, IconName> = { 课程: 'template', 课程草稿: 'edit', 笔记: 'checklist', 长文: 'rows', 导入: 'download' };
 const FORMAT_LABEL = { json: 'JSON', markdown: 'Markdown' } as const;
 
+/** From this page width a preview beside the list has room to be read; a book-folded device splits at its fold anyway. */
+const PREVIEW_WIDTH = 840;
+
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 function meta(row: DocRow): string {
@@ -179,7 +182,7 @@ function Preview({
   );
 }
 
-/** The app's documents: a list beside the chosen one's preview on a wide screen, the list alone on a phone. */
+/** The app's documents: a list beside the chosen one's preview on a wide screen, the list alone on a phone and an upright tablet. */
 export function Library({
   rows,
   sections,
@@ -204,14 +207,16 @@ export function Library({
   const env = useEnv();
   const chosen = useLocal<string | null>(null);
 
-  if (env.sizeClass !== 'regular') {
+  const isRegular = env.sizeClass === 'regular';
+  const hasPreview = isRegular && (env.viewport.width >= PREVIEW_WIDTH || env.hinge?.orientation === 'vertical');
+  if (!hasPreview) {
     return (
       <page>
         <scroll className="grow">
-          <view className="px-4 pt-2 pb-10 gap-6">
+          <view className={cx('w-full max-w-180 self-center gap-6', isRegular ? 'px-8 pt-6 pb-12' : 'px-4 pt-2 pb-10')}>
             <Masthead isWide={false} onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />
             <RecentFiles files={recent} onOpen={key => onOpen(key, 'edit')} onForget={onForgetRecent} />
-            <Rows rows={rows} onChoose={key => onOpen(key)} />
+            <Rows rows={rows} onChoose={key => { chosen.set(key); onOpen(key); }} />
             <text className="text-footnote text-faint px-1">在文档页右上角打开「模拟 Agent」，看助手怎样通过锦书工具读写文档。</text>
           </view>
         </scroll>
