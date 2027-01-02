@@ -232,7 +232,7 @@ mod mac {
 
     #[cfg(test)]
     mod tests {
-        use super::{GestureEnd, GestureInput, lifts_as_press};
+        use super::{GestureEnd, GestureInput, lifts_as_press, own_points};
 
         #[test]
         fn only_a_still_trackpad_lift_presses() {
@@ -245,6 +245,14 @@ mod mac {
             assert!(!lifts_as_press(Trackpad, Hold, false));
             // A mouse already pressed at its first point.
             assert!(!lifts_as_press(Mouse, Up, false));
+        }
+
+        #[test]
+        fn a_page_shown_smaller_keeps_its_own_points() {
+            let scaled_bounds = own_points((400.0, 800.0), (300.0, 600.0), 1.0);
+            let zoomed = own_points((300.0, 600.0), (300.0, 600.0), 0.75);
+            assert_eq!(scaled_bounds, ((400.0, 800.0), (0.75, 0.75)));
+            assert_eq!(zoomed, scaled_bounds);
         }
     }
 
@@ -316,6 +324,21 @@ mod mac {
         resolve(target).map(|(window, origin, _, scale)| (window, origin, scale))
     }
 
+    /// A page's size in its own points and the content points each covers, from its view's
+    /// `bounds`, the size `shown` in the content view and the page's `zoom`.
+    fn own_points(bounds: Point, shown: Point, zoom: f64) -> (Point, Point) {
+        // AppKit derives a scaled view's bounds from its frame: a simulated
+        // 414 pt viewport reads 413.99999999999994.
+        let whole = |points: f64| (points * 1024.0).round() / 1024.0;
+        let size = (whole(bounds.0 / zoom), whole(bounds.1 / zoom));
+        let scale = if bounds.0 > 0.0 && bounds.1 > 0.0 {
+            (shown.0 / bounds.0 * zoom, shown.1 / bounds.1 * zoom)
+        } else {
+            (zoom, zoom)
+        };
+        (size, scale)
+    }
+
     /// Window number, the target's (top-left) origin in the content view, its size in its own
     /// points and the content points each of those covers: a simulated device's page is
     /// shown smaller than the viewport it lays out in.
@@ -376,22 +399,18 @@ mod mac {
                     } else {
                         content_bounds.size.height - (rect.origin.y + rect.size.height)
                     };
-                    let scale = if bounds.size.width > 0.0 && bounds.size.height > 0.0 {
-                        (
-                            rect.size.width / bounds.size.width,
-                            rect.size.height / bounds.size.height,
-                        )
+                    // A device skin shrinks a WebView page by its zoom, not by its bounds.
+                    let zoom: f64 = if is_web_view(view) {
+                        msg_send![view, pageZoom]
                     } else {
-                        (1.0, 1.0)
+                        1.0
                     };
-                    // AppKit derives a scaled view's bounds from its frame: a simulated
-                    // 414 pt viewport reads 413.99999999999994.
-                    let whole = |points: f64| (points * 1024.0).round() / 1024.0;
-                    (
-                        (rect.origin.x, top),
-                        (whole(bounds.size.width), whole(bounds.size.height)),
-                        scale,
-                    )
+                    let (size, scale) = own_points(
+                        (bounds.size.width, bounds.size.height),
+                        (rect.size.width, rect.size.height),
+                        zoom,
+                    );
+                    ((rect.origin.x, top), size, scale)
                 }
             };
             Ok((number as i64, origin, size, scale))
