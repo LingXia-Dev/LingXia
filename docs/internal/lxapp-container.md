@@ -87,6 +87,12 @@ flowchart LR
 - **Path lookup precedence**: topmost matching stack entry → path-pinned singleton → most recently
   active non-isolated off-stack instance. **Surface-isolated instances never resolve by bare path**;
   address them only by instance id or `WebTag`.
+- **Tab warm-up**: once the front page has drawn, or its document has loaded (3 s at most), the
+  other strip tabs' pages are made one at a time. GPU pages of an app share one View worker, so
+  opening them together holds up the front page's frames. Until its turn a tab has no instance;
+  selecting it makes one. Finding no page, listing and pinning a new one is one step under the state
+  lock, so a warm-up and a navigation never both make a tab's page, and a warm-up never touches one
+  that exists. A close, a reLaunch, a cold restart or a later open ends it.
 - **Stack uniqueness & LRU protection**: navigation never shares one `PageInstance` across two
   stack entries (the same non-tab route can stack multiple times). Pages on the stack, path-pinned,
   or in isolated surfaces are never evicted by LRU.

@@ -803,15 +803,61 @@ impl LxApp {
         });
     }
 
-    /// Pin tab pages as path singletons: switchTab returns to the warm
-    /// instance, so it must stay resolvable while off the stack.
-    fn pin_if_tabbar_page(&self, page: &PageInstance, path: &str) {
-        if self
-            .get_tabbar()
-            .is_some_and(|tabbar| tabbar.is_tabbar_page(path))
+    /// Lists a new page if `free` still holds, in one step: a page made meanwhile for the same
+    /// route is seen here or sees this one. A tab's page is pinned as its path's singleton:
+    /// switchTab returns to the warm instance, so it must stay resolvable while off the stack.
+    fn insert_page_if(&self, page: &PageInstance, free: impl FnOnce(&LxAppState) -> bool) -> bool {
         {
-            self.pin_page_path(page);
+            let state = self.state.lock().unwrap();
+            if !free(&state) {
+                return false;
+            }
+            let (id, path) = (page.instance_id_string(), page.path());
+            if state
+                .tabbar
+                .as_ref()
+                .is_some_and(|tabbar| tabbar.is_valid() && tabbar.is_tabbar_page(&path))
+            {
+                state.path_pins.lock().unwrap().insert(path, id.clone());
+            }
+            state.pages_by_id.lock().unwrap().insert(id, page.clone());
         }
+        self.evict_inactive_pages_if_needed(page);
+        true
+    }
+
+    /// Makes the page of a tab nobody opened yet; `None` when it exists or the warm-up is over.
+    /// A page that exists is left as it is: a navigation may have given it its params.
+    pub(crate) fn warm_page(&self, path: &str, warmup: &TabWarmup) -> Option<PageInstance> {
+        if !self.is_current_warmup(warmup) || self.get_page(path).is_some() {
+            return None;
+        }
+        let page = self.mint_page_instance(path);
+        let made = self.insert_page_if(&page, |state| {
+            self.is_current_warmup(warmup) && !state.has_page(path)
+        });
+        made.then(|| {
+            self.start_page_instance(&page);
+            page
+        })
+    }
+
+    /// Starts a warm-up, which ends any before it.
+    pub(crate) fn begin_tab_warmup(&self) -> TabWarmup {
+        TabWarmup {
+            round: self.end_tab_warmup(),
+            epoch: self.relaunch_epoch.load(Ordering::SeqCst),
+        }
+    }
+
+    pub(crate) fn end_tab_warmup(&self) -> u64 {
+        self.tab_warmups.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// A close, a reLaunch, a restart in place or a later open ends a warm-up.
+    pub(crate) fn is_current_warmup(&self, warmup: &TabWarmup) -> bool {
+        self.tab_warmups.load(Ordering::SeqCst) == warmup.round
+            && self.relaunch_epoch.load(Ordering::SeqCst) == warmup.epoch
     }
 
     /// Get existing page or create a new one. Resolution never mints a
@@ -822,37 +868,19 @@ impl LxApp {
         let path = resolved.internal_path();
         let query = resolved.query.unwrap_or_default();
 
-        if let Some(page) = self.get_page(&path) {
-            page.take_requested_query(query);
-            return page;
-        }
-
-        let candidate = self.mint_page_instance(&path);
-
-        // Double-checked under the state lock: a concurrent navigation may
-        // have created this route's instance while the candidate was built.
-        let (page, created) = {
-            let state = self.state.lock().unwrap();
-            let mut pages_by_id = state.pages_by_id.lock().unwrap();
-            let existing = pages_by_id
-                .values()
-                .find(|page| !page.is_isolated() && page.path() == path)
-                .cloned();
-            if let Some(page) = existing {
-                (page, false)
-            } else {
-                pages_by_id.insert(candidate.instance_id_string(), candidate.clone());
-                (candidate, true)
+        let mut candidate = None;
+        loop {
+            if let Some(page) = self.get_page(&path) {
+                page.take_requested_query(query);
+                return page;
             }
-        };
-
-        self.pin_if_tabbar_page(&page, &path);
-        self.evict_inactive_pages_if_needed(&page);
-        page.set_query(query);
-        if created {
-            self.start_page_instance(&page);
+            let page = candidate.get_or_insert_with(|| self.mint_page_instance(&path));
+            page.set_query(query.clone());
+            if self.insert_page_if(page, |state| !state.has_page(&path)) {
+                self.start_page_instance(page);
+                return page.clone();
+            }
         }
-        page
     }
 
     /// Resolve the instance a navigation entry lands on. Unlike
@@ -870,35 +898,30 @@ impl LxApp {
         let path = resolved.internal_path();
         let query = resolved.query.unwrap_or_default();
 
-        // Path-pinned singletons (tab pages, headless services) always
-        // re-enter their warm instance.
-        if let Some(page) = self.pinned_page(&path) {
-            page.take_requested_query(query);
-            return page;
-        }
+        let mut candidate = None;
+        loop {
+            // Path-pinned singletons (tab pages, headless services) always
+            // re-enter their warm instance.
+            if let Some(page) = self.pinned_page(&path) {
+                page.take_requested_query(query);
+                return page;
+            }
 
-        // A parked off-stack instance is the warm re-entry path: adopt the
-        // most recently active one instead of cold-creating a WebView.
-        if let Some(page) = self.adopt_off_stack_page(&path) {
-            page.set_query(query);
-            return page;
-        }
+            // A parked off-stack instance is the warm re-entry path: adopt the
+            // most recently active one instead of cold-creating a WebView.
+            if let Some(page) = self.adopt_off_stack_page(&path) {
+                page.set_query(query);
+                return page;
+            }
 
-        let page = self.mint_page_instance(&path);
-        {
-            let state = self.state.lock().unwrap();
-            state
-                .pages_by_id
-                .lock()
-                .unwrap()
-                .insert(page.instance_id_string(), page.clone());
+            let page = candidate.get_or_insert_with(|| self.mint_page_instance(&path));
+            page.set_query(query.clone());
+            page.mark_entering();
+            if self.insert_page_if(page, |state| !state.has_enterable_page(&path)) {
+                self.start_page_instance(page);
+                return page.clone();
+            }
         }
-        self.pin_if_tabbar_page(&page, &path);
-        self.evict_inactive_pages_if_needed(&page);
-        page.set_query(query);
-        page.mark_entering();
-        self.start_page_instance(&page);
-        page
     }
 
     /// Check if we need to evict pages before creating new ones

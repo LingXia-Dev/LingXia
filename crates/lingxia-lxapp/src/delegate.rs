@@ -85,6 +85,8 @@ fn leave_pages(app: &LxApp) {
 
 /// The window's share of a close: its pages, its region and a sheet above it.
 fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
+    // Also where a start page keeps the session open.
+    app.end_tab_warmup();
     leave_pages(app);
     let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
     app.clear_open_region();
@@ -185,7 +187,38 @@ impl LxApp {
     }
 }
 
+/// How long warming tab pages waits for a front page that never draws.
+const FRONT_DRAW_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long the next tab page waits for one whose setup does not end.
+const TAB_SETUP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 impl LxApp {
+    /// Makes the tab pages not open yet, one at a time and behind the front page's frame: the GPU
+    /// pages of an app share one View worker, so each page opening there holds up the one shown.
+    pub(crate) async fn warm_tab_pages(&self, paths: Vec<String>, warmup: lxapp::TabWarmup) {
+        for path in paths {
+            if !self.is_current_warmup(&warmup) {
+                return;
+            }
+            if self.get_page(&path).is_some() {
+                continue;
+            }
+            let _ = tokio::time::timeout(FRONT_DRAW_WAIT, self.front_page_drawn()).await;
+            if let Some(page) = self.warm_page(&path, &warmup) {
+                let _ = tokio::time::timeout(TAB_SETUP_WAIT, page.wait_webview_ready()).await;
+            }
+        }
+    }
+
+    async fn front_page_drawn(&self) {
+        while let Ok(front) = self.current_page() {
+            let mut drawn = front.subscribe_loaded();
+            if front.has_finished_render() || drawn.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     /// A failed setup can remove the candidate while its view is being made.
     fn install_first_page(
         &self,
@@ -355,12 +388,11 @@ impl LxApp {
                         && !cfg!(target_env = "ohos")
                         && let Some(tab_pages) = self.get_tabbar().map(|t| t.preload_page_paths())
                     {
-                        for tab_path in tab_pages {
-                            if tab_path == resolved_path {
-                                continue;
-                            }
-                            let _ = self.get_or_create_page(&tab_path);
-                        }
+                        let (app, warmup) = (self.clone(), self.begin_tab_warmup());
+                        std::mem::drop(crate::executor::spawn(async move {
+                            let warm = app.warm_tab_pages(tab_pages, warmup);
+                            app.session.while_alive(warm).await;
+                        }));
                     }
                 }
             }

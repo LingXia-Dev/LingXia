@@ -1337,6 +1337,49 @@ fn page_startup_switch_that_makes_its_page_after_a_relaunch_ends_where_that_one_
     assert_ends_at_the_new_root(&f, switched);
 }
 
+fn pages_at(app: &LxApp, path: &str) -> usize {
+    let state = app.state.lock().unwrap();
+    let pages = state.pages_by_id.lock().unwrap();
+    pages.values().filter(|page| page.path() == path).count()
+}
+
+#[test]
+fn page_startup_a_switch_lands_on_the_page_a_warm_up_made_first() {
+    let f = Fixture::with_tabs();
+    f.load_home();
+    let (app, warmup) = (f.app.clone(), f.app.begin_tab_warmup());
+    let (tx, warmed) = mpsc::channel();
+    *f.host.on_allocation.lock().unwrap() = Some(Box::new(move || {
+        tx.send(app.warm_page(OTHER, &warmup)).unwrap();
+    }));
+    let page = f.app.create_page_for_entry(&format!("{OTHER}?id=5"));
+    let warmed = warmed.recv().unwrap().expect("no page was there yet");
+    assert_eq!(page.instance_id(), warmed.instance_id());
+    assert_eq!(pages_at(&f.app, OTHER), 1);
+    assert_eq!(page.automation_state().query, json!({"id": "5"}));
+}
+
+#[test]
+fn page_startup_a_warm_up_leaves_the_page_a_switch_made_first() {
+    let f = Fixture::with_tabs();
+    f.load_home();
+    let warmup = f.app.begin_tab_warmup();
+    let app = f.app.clone();
+    let (tx, entered) = mpsc::channel();
+    *f.host.on_allocation.lock().unwrap() = Some(Box::new(move || {
+        tx.send(app.create_page_for_entry(&format!("{OTHER}?id=5")))
+            .unwrap();
+    }));
+    assert!(f.app.warm_page(OTHER, &warmup).is_none());
+    let entered = entered.recv().unwrap();
+    assert_eq!(pages_at(&f.app, OTHER), 1);
+    assert_eq!(
+        f.app.pinned_page(OTHER).unwrap().instance_id(),
+        entered.instance_id()
+    );
+    assert_eq!(entered.automation_state().query, json!({"id": "5"}));
+}
+
 #[test]
 fn page_startup_of_two_relaunches_the_later_one_keeps_its_root() {
     let f = Fixture::with_hooks();
