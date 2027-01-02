@@ -1,14 +1,15 @@
 import { expect, type Fixture, type TestView } from '@lingxia/test';
 
-type Point = [number, number];
-type RGB = [number, number, number];
-type Screen = { pixels(points: Point[]): Promise<RGB[]> };
+export type Point = [number, number];
+export type RGB = [number, number, number];
+export type Screen = { pixels(points: Point[]): Promise<RGB[]> };
 
-const delta = (a: RGB, b: RGB) => Math.max(...a.map((value, i) => Math.abs(value - b[i]!)));
+export const delta = (a: RGB, b: RGB) => Math.max(...a.map((value, i) => Math.abs(value - b[i]!)));
 
 // The SDK reports the pull even when its header is behind the page. Sample
 // the OS compositor at the centre of the strip below the actual bar.
-export async function refreshStrip(t: Fixture, view: TestView, screen: Screen, width: number, { center, radius } = { center: 32, radius: 10 }) {
+export async function refreshStrip(t: Fixture, view: TestView, screen: Screen, width: number,
+  { center = 32, radius = 10, label = 'refresh-strip' } = {}) {
   const viewport = await view.viewport();
   const scale = width / viewport.width;
   const top = (await view.testId('page-scroll').boundingBox()).y;
@@ -38,7 +39,7 @@ export async function refreshStrip(t: Fixture, view: TestView, screen: Screen, w
           return pixels.slice(0, ring.length).filter((p, i) => delta(p, bg) > 32 && delta(p, baseline[i]!) > 32).length;
         }, { timeout: 12_000 }).toBeGreaterThanOrEqual(3);
       } finally {
-        await t.attach(`refresh-strip-${++sample}.json`, JSON.stringify({ top, scale, ring, controls, baseline, frames }));
+        await t.attach(`${label}-${++sample}.json`, JSON.stringify({ top, scale, ring, controls, baseline, frames }));
       }
     },
     async restored() {

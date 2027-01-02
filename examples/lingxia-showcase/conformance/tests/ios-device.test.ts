@@ -5,7 +5,9 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { turn } from '@lingxia/test/showcase/helpers/orientation.js';
 import { tabIndex } from '@lingxia/test/showcase/helpers/tabs.js';
 import { decodePng } from './png.js';
-import { refreshStrip } from './refresh-strip.js';
+import { CONFORMANCE_APP_ID } from './conformance.js';
+import { pullShowsFloor } from './refresh-floor.js';
+import { refreshStrip, type Screen } from './refresh-strip.js';
 
 function device(t: Fixture) {
   async function command(name: string) {
@@ -16,6 +18,25 @@ function device(t: Fixture) {
     tap: (tab: 'home' | 'api') => t.step('chrome.tap ' + tab, () => command(tab)),
     swipe: () => t.step('gesture.swipe pull', () => command('pull')),
   };
+}
+
+// The app's windows over black, as the phone composes them: a clear window reads black here too.
+// The system's status bar glyphs are not in it.
+const shot = (t: Fixture) => t.automation.lxapps.screenshot();
+const screen = (t: Fixture): Screen => ({
+  async pixels(points) {
+    const image = await decodePng((await shot(t)).base64, () => Math.max(...points.map(p => p[1])));
+    return points.map(([x, y]) => image.at(x, y) as [number, number, number]);
+  },
+});
+const spinner = { center: 40, radius: 7 };
+
+async function portrait(t: Fixture) {
+  await turn(t, 'portrait');
+  await expect.poll(async () => {
+    const { width, height } = await t.app.view.viewport();
+    return height > width;
+  }).toBe(true);
 }
 
 test('tapping the iOS tab buttons changes both the page and its native chrome', {
@@ -43,21 +64,11 @@ test('an iPhone pull reveals the spinner and delivers one refresh each time', {
   requires: { args: ['iosDevice', 'orientationDevice'] }, reason: 'requires the iPhone XCUITest fixture', timeout: 150_000,
 }, async t => {
   try {
-    await turn(t, 'portrait');
-    await expect.poll(async () => {
-      const { width, height } = await t.app.view.viewport();
-      return height > width;
-    }).toBe(true);
+    await portrait(t);
     const page = await t.app.page<PageDefinition<{ refreshCount: number; isRefreshing: boolean }>>({ name: 'pull-to-refresh' });
     const view = page.view;
     await expect(view.testId('pull-refresh-page')).toBeVisible();
-    const shot = () => t.automation.lxapps.screenshot();
-    const strip = await refreshStrip(t, view, {
-      async pixels(points) {
-        const image = await decodePng((await shot()).base64, () => Math.max(...points.map(p => p[1])));
-        return points.map(([x, y]) => image.at(x, y) as [number, number, number]);
-      },
-    }, (await shot()).width, { center: 40, radius: 7 });
+    const strip = await refreshStrip(t, view, screen(t), (await shot(t)).width, spinner);
     for (let i = 0; i < 2; i++) {
       const before = (await page.data()).refreshCount;
       await device(t).swipe();
@@ -71,6 +82,22 @@ test('an iPhone pull reveals the spinner and delivers one refresh each time', {
       await strip.restored();
       expect((await page.data()).refreshCount).toBe(before + 1);
     }
+  } finally {
+    await turn(t, 'restore');
+  }
+});
+
+test('a pulled iPhone page without a navigation bar shows its floor up to the top of the screen', {
+  id: 'IOS-PULL-FLOOR-001', app: CONFORMANCE_APP_ID, start: { page: 'spec-pull' },
+  covers: ['page:pullToRefresh', 'page:navigationBar=none'],
+  requires: { args: ['iosDevice', 'orientationDevice'] }, reason: 'requires the iPhone XCUITest fixture', timeout: 240_000,
+}, async t => {
+  try {
+    await portrait(t);
+    await pullShowsFloor(t, {
+      screen: screen(t), width: (await shot(t)).width, batch: Infinity, spinner,
+      swipe: () => device(t).swipe(),
+    });
   } finally {
     await turn(t, 'restore');
   }
