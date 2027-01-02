@@ -115,6 +115,7 @@ fn to_tiles(rect: PaintRect) -> PaintRect {
 }
 
 /// What vello records of a scene this large.
+#[cfg(any(test, feature = "gpu"))]
 pub(crate) fn scene_viewport([width, height]: [u16; 2]) -> PaintRect {
     to_tiles(PaintRect::new(0.0, 0.0, width.into(), height.into()))
 }
