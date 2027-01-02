@@ -1,8 +1,10 @@
 package com.lingxia.app
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -45,6 +47,43 @@ internal fun stoppedPrompting(
 ): Boolean = !granted && !rationale &&
     (blockedBefore || rationaleBefore || answeredInMs < UNSHOWN_PROMPT_MS)
 
+/**
+ * Calls [gone] when [activity] is back in front after the prompt covered it, or is destroyed: an
+ * answer that has not come by then never will, as from a host activity that does not forward it.
+ */
+private class PromptWatch(
+    private var activity: Activity,
+    private val gone: () -> Unit,
+) : Application.ActivityLifecycleCallbacks {
+    private var covered = false
+    private var replaced = false
+
+    override fun onActivityPaused(a: Activity) {
+        if (a === activity) covered = true
+    }
+
+    override fun onActivityResumed(a: Activity) {
+        if (a === activity && covered) gone()
+    }
+
+    override fun onActivityDestroyed(a: Activity) {
+        if (a !== activity) return
+        // The system hands the answer to the activity that replaces this one.
+        if (a.isChangingConfigurations) replaced = true else gone()
+    }
+
+    override fun onActivityCreated(a: Activity, s: Bundle?) {
+        if (!replaced || a.javaClass != activity.javaClass) return
+        activity = a
+        covered = false
+        replaced = false
+    }
+
+    override fun onActivityStarted(a: Activity) {}
+    override fun onActivityStopped(a: Activity) {}
+    override fun onActivitySaveInstanceState(a: Activity, s: Bundle) {}
+}
+
 internal object PermissionManager {
     private data class PendingRequest(
         val permissions: Array<String>,
@@ -53,14 +92,16 @@ internal object PermissionManager {
         val activity: Activity,
         val rationaleBefore: Set<String>,
         val since: Long,
+        val watch: PromptWatch,
     )
 
     private val pendingRequests = ConcurrentHashMap<Int, PendingRequest>()
     /** When each permission last got an answer, in elapsed time; main thread only. */
-    private val answeredAt = HashMap<String, Long>()
+    internal val answeredAt = HashMap<String, Long>()
     private val requestCodeGenerator = AtomicInteger(10_000)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** Calls [onResult] once, however the prompt goes away. */
     fun ensurePermissions(
         activity: Activity,
         feature: PermissionFeature,
@@ -91,9 +132,12 @@ internal object PermissionManager {
             }
             val rationaleBefore = missing.filter { PermissionGates.rationale(activity, it) }.toSet()
             val requestCode = requestCodeGenerator.incrementAndGet()
+            // Posted: an answer arrives just before the activity resumes.
+            val watch = PromptWatch(activity) { mainHandler.post { endUnanswered(requestCode) } }
             pendingRequests[requestCode] = PendingRequest(
-                requested, onResult, finish, activity, rationaleBefore, SystemClock.elapsedRealtime()
+                requested, onResult, finish, activity, rationaleBefore, SystemClock.elapsedRealtime(), watch
             )
+            activity.application.registerActivityLifecycleCallbacks(watch)
             PermissionGates.markAsked(activity, missing)
             ActivityCompat.requestPermissions(activity, requested, requestCode)
         }
@@ -147,6 +191,17 @@ internal object PermissionManager {
         emptySet()
     }
 
+    private fun endUnanswered(requestCode: Int) {
+        val pending = pendingRequests.remove(requestCode) ?: return
+        val activity = pending.activity
+        activity.application.unregisterActivityLifecycleCallbacks(pending.watch)
+        val granted = pending.permissions.all {
+            ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED
+        }
+        pending.finish(granted)
+        pending.callback(granted)
+    }
+
     fun handleRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -157,6 +212,7 @@ internal object PermissionManager {
 
         val granted = allExpectedPermissionsGranted(expected, permissions, grantResults)
         val activity = pending.activity
+        activity.application.unregisterActivityLifecycleCallbacks(pending.watch)
         // Empty when the system dropped the request: nobody was asked.
         for (permission in pending.permissions.takeIf { grantResults.isNotEmpty() }.orEmpty()) {
             val blocked = stoppedPrompting(

@@ -93,13 +93,13 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
         return result.value
     }
 
-    /// `granted` / `denied`. Empty when the prompt is left unanswered.
+    /// `granted` / `denied`. On macOS the prompt is a banner that leaves unanswered: `default` then.
     static func requestPermission() -> String {
         let current = permission()
         #if os(iOS)
         // The gate needs the main actor; a main-thread caller prompts ungated.
         if current != "granted", !Thread.isMainThread {
-            guard let granted = PermissionGates.blocking(timeout: .now() + 60, { done in
+            let granted = PermissionGates.blocking { done in
                 PermissionGates.run(
                     .notification,
                     permission: "notifications",
@@ -125,10 +125,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
                         }
                     }
                 }
-            }) else {
-                setLastError("notification permission prompt was not answered")
-                return ""
-            }
+            } ?? false
             return granted ? "granted" : "denied"
         }
         #endif
@@ -147,8 +144,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
             semaphore.signal()
         }
         if semaphore.wait(timeout: .now() + 60) == .timedOut {
-            setLastError("notification permission prompt was not answered")
-            return ""
+            return current
         }
         return result.value
     }
@@ -181,7 +177,9 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
 
         let permission = requestPermission()
         guard permission == "granted" else {
-            if !permission.isEmpty {
+            if permission == "default" {
+                setLastError("the notification permission prompt was not answered")
+            } else if !permission.isEmpty {
                 setLastError("notification permission is \(permission)")
             }
             return ""

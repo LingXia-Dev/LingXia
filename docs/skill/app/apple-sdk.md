@@ -102,7 +102,8 @@ Do not touch `LxAppRuntime.shared`; both entry points wrap it.
 - `PermissionGate` (iOS): App Review rejects an explanation screen with a way
   out before the system prompt, so explain with a single "Continue" that calls
   `proceed()`. `prompt.blocked` means the user denied it before and only
-  Settings can grant it.
+  Settings can grant it. Always call one of the two: an undecided prompt holds
+  its caller and every later prompt.
 
 ## iOS Packet Tunnel extension
 

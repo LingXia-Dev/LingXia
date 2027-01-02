@@ -136,7 +136,9 @@ object PermissionGates {
 
         watcher = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityDestroyed(a: Activity) {
-                if (a === activity) done(if (stage == 1) PermissionOutcome.DENIED else null)
+                // A prompt outlives the activity the system recreates; its caller still finishes.
+                if (a !== activity || (stage == 1 && a.isChangingConfigurations)) return
+                done(if (stage == 1) PermissionOutcome.DENIED else null)
             }
             override fun onActivityCreated(a: Activity, s: Bundle?) {}
             override fun onActivityStarted(a: Activity) {}

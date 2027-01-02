@@ -3,7 +3,8 @@ import CoreLocation
 
 @MainActor
 enum PermissionManager {
-    private static var locationRequester: LocationPermissionRequester?
+    /// Each is kept until it is answered; the system answers all of them at once.
+    private static var locationRequesters: [LocationPermissionRequester] = []
 
     static func ensureLocationWhenInUseAccess(completion: @escaping (Bool) -> Void) {
         guard CLLocationManager.locationServicesEnabled() else {
@@ -18,11 +19,11 @@ enum PermissionManager {
         case .denied, .restricted:
             completion(false)
         case .notDetermined:
-            let requester = LocationPermissionRequester { granted in
-                Self.locationRequester = nil
+            let requester = LocationPermissionRequester { requester, granted in
+                Self.locationRequesters.removeAll { $0 === requester }
                 completion(granted)
             }
-            Self.locationRequester = requester
+            Self.locationRequesters.append(requester)
             requester.requestWhenInUseAuthorization()
         @unknown default:
             completion(false)
@@ -33,9 +34,9 @@ enum PermissionManager {
 @MainActor
 private final class LocationPermissionRequester: NSObject {
     private let manager = CLLocationManager()
-    private let completion: (Bool) -> Void
+    private let completion: (LocationPermissionRequester, Bool) -> Void
 
-    init(completion: @escaping (Bool) -> Void) {
+    init(completion: @escaping (LocationPermissionRequester, Bool) -> Void) {
         self.completion = completion
         super.init()
         manager.delegate = self
@@ -48,13 +49,13 @@ private final class LocationPermissionRequester: NSObject {
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         switch manager.authorizationStatus {
         case .authorizedAlways, .authorizedWhenInUse:
-            completion(true)
+            completion(self, true)
         case .denied, .restricted:
-            completion(false)
+            completion(self, false)
         case .notDetermined:
             break
         @unknown default:
-            completion(false)
+            completion(self, false)
         }
     }
 }
