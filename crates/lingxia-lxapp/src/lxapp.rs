@@ -1700,7 +1700,33 @@ pub(crate) struct LxAppState {
     pub(crate) theme_looks: Option<Option<Arc<lingxia_theme::ThemeLooks>>>,
 }
 
+/// One open's warming of its tab pages. See [`LxApp::is_current_warmup`].
+pub(crate) struct TabWarmup {
+    round: u64,
+    epoch: u64,
+}
+
 impl LxAppState {
+    /// Whether [`LxApp::get_page`] finds a page at `path`.
+    fn has_page(&self, path: &str) -> bool {
+        self.pages_by_id
+            .lock()
+            .unwrap()
+            .values()
+            .any(|page| !page.is_isolated() && page.path() == path)
+    }
+
+    /// Whether an entry at `path` lands on a page that exists: its pinned one or one off the stack.
+    fn has_enterable_page(&self, path: &str) -> bool {
+        let stack = self.page_stack.lock().unwrap();
+        let pages = self.pages_by_id.lock().unwrap();
+        let pinned = self.path_pins.lock().unwrap().get(path).cloned();
+        pinned.is_some_and(|id| pages.contains_key(&id))
+            || pages
+                .iter()
+                .any(|(id, page)| !page.is_isolated() && page.path() == path && !stack.contains(id))
+    }
+
     fn new() -> Self {
         Self {
             pages_by_id: Mutex::new(HashMap::new()),
@@ -1880,6 +1906,8 @@ pub struct LxApp {
     /// Bumped as each reLaunch begins: a navigation that sees it move on its way to the
     /// platform was overtaken. See `PageInstance::navigate_to_internal`.
     pub(crate) relaunch_epoch: AtomicU64,
+    /// Bumped as a warm-up of tab pages begins and as the lxapp closes.
+    tab_warmups: AtomicU64,
     /// What `onLaunch` and `onOpen` chose as the first page; the open waits on it.
     pub(crate) launch_gate: launch::LaunchGate,
     /// What the open that starts Logic sends with `onLaunch`.
@@ -2708,6 +2736,9 @@ impl LxApp {
 
     pub(crate) fn set_status(&self, s: LxAppSessionStatus) {
         self.session.set_status(s);
+        if matches!(s, LxAppSessionStatus::Closing | LxAppSessionStatus::Closed) {
+            self.end_tab_warmup();
+        }
         self.opening_moved.send_replace(());
     }
 
@@ -3239,6 +3270,7 @@ impl LxApp {
             install_confirmed: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
             relaunch_epoch: AtomicU64::new(0),
+            tab_warmups: AtomicU64::new(0),
             launch_gate: Default::default(),
             launch_wire: Mutex::new(None),
             on_open: Mutex::new(None),
@@ -5456,6 +5488,8 @@ impl LxApp {
     }
 
     fn begin_cold_restart(&self) -> Result<Vec<PendingPageServiceRestart>, lingxia_error::Error> {
+        // Its tabs are those of the manifest before.
+        self.end_tab_warmup();
         self.cold_restart_app_service()?;
         self.reload_manifest()?;
         self.refresh_live_page_config();
@@ -7334,7 +7368,9 @@ mod delayed_destroy_tests {
             )
             .unwrap();
 
+        let warmup = app.begin_tab_warmup();
         app.on_lxapp_closed(app.session_id());
+        assert!(!app.is_current_warmup(&warmup), "no tab is made behind it");
         assert_eq!(
             app.status(),
             LxAppSessionStatus::Opened,
@@ -8015,6 +8051,9 @@ mod manifest_reload_tests {
         gpu_factory_fixture_with_logic(false)
     }
     fn gpu_factory_fixture_with_logic(logic: bool) -> (tempfile::TempDir, TestApp, PageInstance) {
+        page_fixture(logic, "gpu")
+    }
+    fn page_fixture(logic: bool, renderer: &str) -> (tempfile::TempDir, TestApp, PageInstance) {
         let temp = tempfile::tempdir().unwrap();
         let appid = format!("app.lingxia.gpu-factory.{}", Uuid::new_v4());
         write_manifest(
@@ -8024,7 +8063,8 @@ mod manifest_reload_tests {
             "appId":"APPID", "version":"1.0.0", "logic":false, "renderer":"gpu",
             "pages":[{"name":"home","path":"pages/home/index.js"}]
         }"#
-            .replace("\"logic\":false", &format!("\"logic\":{logic}")),
+            .replace("\"logic\":false", &format!("\"logic\":{logic}"))
+            .replace("gpu", renderer),
         );
         let directory = temp.path().join("pages/home");
         std::fs::create_dir_all(&directory).unwrap();
@@ -8986,6 +9026,114 @@ mod manifest_reload_tests {
         // A tab drawn earlier shows no new frame when the app comes back to it.
         app.publish_current_page();
         assert_eq!(told(), 2);
+    }
+
+    fn show_first(app: &LxApp, page: &PageInstance) {
+        let state = app.state.lock().unwrap();
+        let mut stack = state.page_stack.lock().unwrap();
+        stack.push_back(page.instance_id_string());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn tab_pages_warm_one_at_a_time_behind_the_front_pages_frame() {
+        let _views = crate::headless_views();
+        let (_temp, app, home) = gpu_factory_fixture();
+        show_first(&app, &home);
+        let made = |path: &str| app.get_page(path).is_some();
+        let (one, two) = ("pages/one/index.js", "pages/two/index.js");
+        let warm = app.warm_tab_pages(
+            vec![home.path(), one.into(), two.into()],
+            app.begin_tab_warmup(),
+        );
+        tokio::pin!(warm);
+        let moment = Duration::from_millis(100);
+
+        assert!(tokio::time::timeout(moment, &mut warm).await.is_err());
+        assert!(!made(one), "the front page has not drawn");
+
+        let view: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        home.attach_gpu_view(view.clone()).unwrap();
+        assert!(home.gpu_frame_presented(&view));
+        assert!(tokio::time::timeout(moment, &mut warm).await.is_err());
+        assert!(made(one) && !made(two), "the first is still opening");
+
+        app.get_page(one).unwrap().finish_webview_setup(Ok(()));
+        assert!(tokio::time::timeout(moment, &mut warm).await.is_err());
+        assert!(made(two));
+        app.get_page(two).unwrap().finish_webview_setup(Ok(()));
+        warm.await;
+    }
+
+    #[cfg(feature = "webview")]
+    #[tokio::test(start_paused = true)]
+    async fn tab_pages_warm_behind_the_document_of_a_webview_front_page() {
+        let _views = crate::headless_views();
+        let (_temp, app, home) = page_fixture(false, "webview");
+        show_first(&app, &home);
+        let one = "pages/one/index.js";
+        let warm = app.warm_tab_pages(vec![one.into()], app.begin_tab_warmup());
+        tokio::pin!(warm);
+        let moment = Duration::from_millis(100);
+        assert!(tokio::time::timeout(moment, &mut warm).await.is_err());
+        assert!(app.get_page(one).is_none(), "the document has not loaded");
+        home.handle_loaded_async().await;
+        let _ = tokio::time::timeout(moment, &mut warm).await;
+        assert!(app.get_page(one).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_front_page_that_never_draws_does_not_keep_tab_pages_from_warming() {
+        let _views = crate::headless_views();
+        let (_temp, app, home) = gpu_factory_fixture();
+        show_first(&app, &home);
+        let warm = app.warm_tab_pages(vec!["pages/one/index.js".into()], app.begin_tab_warmup());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), warm)
+                .await
+                .is_err()
+        );
+        assert!(app.get_page("pages/one/index.js").is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tab_page_whose_setup_never_ends_does_not_hold_the_next_for_ever() {
+        let _views = crate::headless_views();
+        let (_temp, app, home) = gpu_factory_fixture();
+        show_first(&app, &home);
+        let (one, two) = ("pages/one/index.js", "pages/two/index.js");
+        let warm = app.warm_tab_pages(vec![one.into(), two.into()], app.begin_tab_warmup());
+        tokio::time::timeout(Duration::from_secs(60), warm)
+            .await
+            .expect("the warm-up ends by itself");
+        assert!(app.get_page(one).is_some() && app.get_page(two).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_close_a_relaunch_a_restart_or_a_later_open_ends_the_warming_of_tab_pages() {
+        let _views = crate::headless_views();
+        let ends: [fn(&LxApp); 5] = [
+            |app| app.set_status(LxAppSessionStatus::Closing),
+            |app| app.set_status(LxAppSessionStatus::Closed),
+            |app| drop(app.relaunch_retirees()),
+            |app| {
+                let _ = app.begin_tab_warmup();
+            },
+            |app| drop(app.begin_cold_restart()),
+        ];
+        for (at, end) in ends.into_iter().enumerate() {
+            let (_temp, app, home) = gpu_factory_fixture();
+            show_first(&app, &home);
+            let one = "pages/one/index.js";
+            let warm = app.warm_tab_pages(vec![one.into()], app.begin_tab_warmup());
+            tokio::pin!(warm);
+            let moment = Duration::from_millis(100);
+            assert!(tokio::time::timeout(moment, &mut warm).await.is_err());
+            end(&app);
+            // Reopening the same session does not bring the old one back.
+            app.set_status(LxAppSessionStatus::Opened);
+            warm.await;
+            assert!(app.get_page(one).is_none(), "end {at}");
+        }
     }
 
     #[tokio::test]

@@ -2313,6 +2313,11 @@ impl PageInstance {
         state.renderer != PageRenderer::Gpu || state.render_status == PageRenderStatus::Finished
     }
 
+    /// Whether its document has loaded, or a GPU page's view has drawn; `subscribe_loaded` tells.
+    pub(crate) fn has_finished_render(&self) -> bool {
+        self.inner.state.lock().unwrap().render_status == PageRenderStatus::Finished
+    }
+
     pub(crate) fn dispatch_lifecycle_event(&self, event: PageLifecycleEvent) {
         // Central lifecycle state machine for a single WebView-backed PageInstance.
         // Sources of events:
@@ -2809,7 +2814,7 @@ impl PageInstance {
         Err("webview ready channel closed before result".to_string())
     }
 
-    async fn handle_loaded_async(&self) {
+    pub(crate) async fn handle_loaded_async(&self) {
         #[cfg(feature = "webview")]
         if !self.inner.page_scripts.is_empty()
             && let Some(webview) = self.webview()
