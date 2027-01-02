@@ -453,8 +453,7 @@ internal class GpuStreamFeedDecoder(
     }
 
     private fun updateSizeFromFormat(fmt: MediaFormat) {
-        val w = if (fmt.containsKey(MediaFormat.KEY_WIDTH)) fmt.getInteger(MediaFormat.KEY_WIDTH) else 0
-        val h = if (fmt.containsKey(MediaFormat.KEY_HEIGHT)) fmt.getInteger(MediaFormat.KEY_HEIGHT) else 0
+        val (w, h) = pictureSize(fmt)
         if (w > 0 && h > 0 && (w != lastWidth || h != lastHeight)) {
             lastWidth = w
             lastHeight = h
@@ -674,6 +673,21 @@ internal class GpuStreamFeedDecoder(
 
     companion object {
         private const val TAG = "LingXia.GpuStream"
+
+        /**
+         * The picture a decoder's output [format] shows: its crop, where it names one. Width and
+         * height alone are the buffer's, which some decoders round up to whole macroblocks.
+         */
+        internal fun pictureSize(format: MediaFormat): Pair<Int, Int> {
+            fun int(key: String) = if (format.containsKey(key)) format.getInteger(key) else null
+            fun side(first: String, last: String, whole: String): Int {
+                val from = int(first)
+                val to = int(last)
+                return if (from != null && to != null && to >= from) to - from + 1 else int(whole) ?: 0
+            }
+            return side("crop-left", "crop-right", MediaFormat.KEY_WIDTH) to
+                side("crop-top", "crop-bottom", MediaFormat.KEY_HEIGHT)
+        }
 
         const val STATUS_IDLE = -1L
         const val STATUS_FAILED = -2L
