@@ -2574,8 +2574,9 @@ jobs:
     if: ${{ needs.changes.outputs.npm == 'true' }}
     name: Liuli
     runs-on: ubuntu-latest
-    # A CLI fingerprint missing from the cache means a cargo build of lingxia-cli.
-    timeout-minutes: 40
+    # A slow machine takes 40 minutes, and a CLI fingerprint missing from the cache adds a cargo
+    # build of lingxia-cli.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
