@@ -6527,4 +6527,4 @@ source = "git+https://github.com/LingXia-Dev/wezterm.git?rev=54e669d1aca05de27a6
 [[patch.unused]]
 name = "wgpu-hal"
 version = "31.0.1"
-source = "git+https://github.com/LingXia-Dev/wgpu?rev=34fd648add937b0fe0ad2c4b3db7710f13729704#34fd648add937b0fe0ad2c4b3db7710f13729704"
+source = "git+https://github.com/LingXia-Dev/wgpu?rev=8e8177778260e7c384bb11cef48a0c943dbae53a#8e8177778260e7c384bb11cef48a0c943dbae53a"

@@ -161,6 +161,26 @@ fn only_the_tested_maleoon_driver_with_all_workarounds_can_enter_probation() {
 }
 
 #[test]
+fn the_tested_harmony_maleoon_needs_only_the_layout_workaround() {
+    let of = |model: &str, build: &str, linked: &str| {
+        format!("Vulkan|19e5:10001000|{model}|{model}|{build}|lingxia-view 0.41.0{linked}")
+    };
+    let pad = of("Maleoon 910", "B312", "|bflags");
+    assert!(!known_crashing(&pad));
+    for refused in [
+        of("Maleoon 910", "B312", ""),
+        of("Maleoon 910", "B313", "|bflags"),
+        of("Maleoon 910", "V100R001C10B221", "|bflags"),
+        of("Maleoon 920", "B312", "|bflags"),
+    ] {
+        assert!(known_crashing(&refused), "{refused}");
+    }
+    let disk = Disk::default();
+    crash_twice(&disk, &pad);
+    assert!(Sentinel::new(Box::new(disk)).blocked(&pad));
+}
+
+#[test]
 fn a_crash_on_a_driver_with_multi_line_build_info_blocks_it_on_relaunch() {
     let adreno = "Vulkan|5143:6030001|Adreno (TM) 630|Qualcomm Technologies Inc. Adreno Vulkan Driver|Driver Build: 781e7d0\nDate: 12/01/20\nCompiler Version: EV031.31.04.01\n|lingxia-view 0.28.0";
     let disk = Disk::default();

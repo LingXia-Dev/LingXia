@@ -216,11 +216,11 @@ The ALT-AL10 driver V100R001C10B221 crashes when compiling the Vello strip
 shader with Naga 31.0.1. For a device run, fetch the native dependencies and
 run `node lingxia-sdk/android/tests/gpu/scripts/prepare-maleoon.mjs examples/lingxia-showcase`
 from the repository root before starting the usual release dev session.
-This adds local Naga and wgpu-hal patches to the host manifest. The next
+This adds a local Naga patch to the host manifest. The next
 build updates its lockfile. Naga skips the redundant mip count query for
 a constant level zero and flattens wrapped storage-buffer `OpAccessChain`s
 so `OpAtomic*` does not receive a chained access chain. Coordinate checks
-and dynamic mip checks stay enabled. wgpu-hal omits the optional descriptor
+and dynamic mip checks stay enabled. The pinned wgpu-hal omits the optional descriptor
 binding flags structure when all flags are zero. Otherwise opening a second
 device or compiling storage atomics can crash the Vulkan driver. The renderer
 probes all three linked workarounds in memory before letting this driver

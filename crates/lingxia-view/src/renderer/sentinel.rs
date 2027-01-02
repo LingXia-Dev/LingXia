@@ -316,13 +316,20 @@ pub(crate) fn is_maleoon_910(adapter: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('|') || rest.starts_with('.'))
 }
 
-/// Drivers whose shader compiler or descriptor-layout path crashes on stock wgpu.
-/// Huawei Maleoon (vendor 0x19e5) Vulkan requires both the constant-lod0 shader workaround and
-/// the empty-binding-flags descriptor-layout workaround.
+/// The Maleoon 910 driver build tested on HarmonyOS.
+pub(crate) fn is_harmony_maleoon(adapter: &str) -> bool {
+    adapter.starts_with("Vulkan|19e5:10001000|Maleoon 910|Maleoon 910|B312|")
+}
+
+/// Drivers whose shader compiler or descriptor-layout path crashes on stock wgpu: every Huawei
+/// Maleoon (vendor 0x19e5) but the two tested on a device, each with the workarounds it needs
+/// linked. On Android those are the constant-lod0 and flattened-atomics shaders and the layout
+/// without empty binding flags; HarmonyOS's build 312 needs only the last.
 fn known_crashing(adapter: &str) -> bool {
     adapter.starts_with("Vulkan|19e5:")
         && adapter.contains("|Maleoon")
-        && !(is_maleoon_910(adapter) && adapter.ends_with("|lod0+bflags+flatac"))
+        && !(is_maleoon_910(adapter) && adapter.ends_with("|lod0+bflags+flatac")
+            || is_harmony_maleoon(adapter) && adapter.ends_with("|bflags"))
 }
 
 static INSTALLED: OnceLock<Sentinel> = OnceLock::new();
