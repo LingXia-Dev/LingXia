@@ -1,7 +1,7 @@
 {
   "appId": "lingxia-showcase",
   "appName": "LingXia Showcase",
-  "version": "1.7.26",
+  "version": "1.7.27",
   "minRuntime": "0.41.0",
   "nativeExtensions": {
     "com.example.echo": "1.3",
