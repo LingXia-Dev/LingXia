@@ -554,7 +554,7 @@ export interface DeviceApi {
   /** The device's maker, model and OS. */
   readonly info: Readonly<DeviceInfo>;
 
-  /** Device permissions: read one without prompting, or ask for it. */
+  /** Device permissions: read one without prompting, ask for it, or open its system settings. */
   readonly permission: PermissionApi;
 
   /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the one `Intl` uses when given none: read it and follow it. */
@@ -579,7 +579,7 @@ export interface PickApi {}
 /** `lx.app.tabBar`: this lxapp's tab bar: items, badges and visibility. */
 export interface TabBarApi {}
 
-/** `lx.device.permission`: read a device permission without prompting, or ask for it. */
+/** `lx.device.permission`: read a device permission without prompting, ask for it, or open its system settings. */
 export interface PermissionApi {}
 
 /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
@@ -614,8 +614,164 @@ export interface FileSystemApi {
   readonly userCache: 'lx://usercache';
 }
 
+/** How `lx.audio.record` records. */
+export interface AudioRecordOptions {
+  /**
+   * Samples per second.
+   * @default 16000
+   */
+  sampleRate?: 16000 | 24000;
+  /**
+   * Finish by itself after this many milliseconds, at most 600000.
+   * @default 60000
+   */
+  maxDurationMs?: number;
+  /** Aborting it discards the recording. */
+  signal?: AbortSignal;
+}
+
+/** What a recording shows, updated every 50 ms while it records. */
+export interface AudioRecordingState {
+  /** `opening` covers the permission prompt; show "recording" only on `recording`. */
+  readonly phase: 'opening' | 'recording' | 'ended';
+  /** Milliseconds recorded. */
+  readonly durationMs: number;
+  /** Linear peak since the last update, `0` to `1`; `0` unless recording. */
+  readonly level: number;
+}
+
+/** A microphone recording: a WAV file, and the same samples as a stream. */
+export interface AudioRecording {
+  /** Samples per second. */
+  readonly sampleRate: 16000 | 24000;
+  /** Its phase, length and level, for a button and a meter. */
+  readonly state: Live<AudioRecordingState>;
+  /**
+   * The samples for one reader, from the first even when read late: mono signed 16-bit
+   * little-endian PCM, 100 ms each, the last shorter. Leaving the loop keeps recording;
+   * it throws what `result` rejects with.
+   * @throws {E_INVALID_STATE} A second reader.
+   */
+  readonly chunks: AsyncIterable<Uint8Array>;
+  /**
+   * The finished clip. Anything that ends a recording except `cancel()` or `signal` keeps what
+   * was recorded.
+   * @supports audio.record
+   * @throws {E_PERMISSION_DENIED} `reason` `'microphonePermissionDenied'`.
+   * @throws {E_INVALID_STATE} Another recording is live (`'microphoneInUse'`), the lxapp is hidden (`'appHidden'`), or a call or another app holds the microphone (`'audioInterrupted'`).
+   * @throws {E_NOT_SUPPORTED} No microphone: `'deviceUnsupported'`.
+   * @throws {E_QUOTA} No temp room to start: `'storageQuotaExceeded'`.
+   * @throws {E_IO} The device was full before anything was recorded (`'storageFull'`), or the microphone or the file failed.
+   * @throws {E_ABORT} `cancel()`, `signal`, or `stop()` before the first sample.
+   * @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout`.
+   */
+  readonly result: Promise<AudioClip>;
+  /** Finish and keep the file. */
+  stop(): void;
+  /** Discard the file; `result` and `chunks` reject as aborted. */
+  cancel(): void;
+}
+
+/** A finished recording, in temp storage until the lxapp closes. Copy it to keep it. */
+export interface AudioClip {
+  /** The WAV file, an `lx://temp` path. */
+  readonly path: string;
+  /** Its MIME type. */
+  readonly type: 'audio/wav';
+  /** File size in bytes, the 44-byte header included. */
+  readonly size: number;
+  /** Milliseconds recorded. */
+  readonly durationMs: number;
+  /** Samples per second. */
+  readonly sampleRate: 16000 | 24000;
+  /**
+   * What ended it: `appHidden` is, on macOS, also other windows covering it entirely; `interrupted` is a call or another app taking the audio, `inputLost` the
+   * microphone unplugged or its permission turned off, `storageFull` no room to record more.
+   */
+  readonly endedBy: 'stop' | 'maxDuration' | 'appHidden' | 'interrupted' | 'inputLost' | 'storageFull';
+}
+
+/** Options for `lx.network.webSocket`. */
+export interface WebSocketOptions {
+  /** Subprotocols offered, in preference order. The handshake fails if the server picks none. */
+  protocols?: readonly string[];
+  /** Extra handshake headers, such as `Authorization`. */
+  headers?: Readonly<Record<string, string>>;
+  /**
+   * Milliseconds for the whole handshake: DNS, TLS and the upgrade.
+   * @default 15000
+   */
+  startTimeoutMs?: number;
+  /**
+   * Milliseconds without a byte from the server before `messages` times out and the
+   * connection is dropped. A ping goes out halfway, so a healthy idle one stays.
+   * @default 60000
+   */
+  idleTimeoutMs?: number;
+  /** Aborting it fails the handshake or drops the socket at once; the server gets a 1001 close. */
+  signal?: AbortSignal;
+}
+
+/** How a WebSocket ended. */
+export interface WebSocketCloseInfo {
+  /** The close code: 1005 when the peer gave none, 1006 when the connection was lost, 1009 when a message over 4 MiB came in. */
+  readonly code: number;
+  /** The reason in the close frame, empty when there was none. */
+  readonly reason: string;
+  /** Whether both sides exchanged close frames. */
+  readonly wasClean: boolean;
+}
+
+/** A connected socket. Read `messages`: past 16 MiB unread it stops receiving, pings included. */
+export interface WebSocketConnection {
+  /** The address it was opened with. */
+  readonly url: string;
+  /** The subprotocol the server picked, empty if none was offered. */
+  readonly protocol: string;
+  /** `closing` from your `close()` until the connection has ended. */
+  readonly state: Live<'open' | 'closing' | 'closed'>;
+  /** How it ended. Never rejects. */
+  readonly closed: Promise<WebSocketCloseInfo>;
+  /**
+   * Incoming messages, for one reader. Ends after your `close()` or a normal peer close (1000, 1005). Leaving the loop closes the socket.
+   * @throws {E_NETWORK} Closed with any other code, by the peer or over a message we cannot take (`reason` `'connectionClosed'`, `data` a `WebSocketCloseInfo`), or lost (`'connectionFailed'`).
+   * @throws {E_TIMEOUT} Lost to `idleTimeoutMs`.
+   * @throws {E_INVALID_STATE} A second reader.
+   * @throws {E_ABORT} `signal` was aborted.
+   */
+  readonly messages: AsyncIterable<string | Uint8Array>;
+  /**
+   * Send one message, in call order, at most 4 MiB. Resolves once handed to the network; await it for backpressure.
+   * @throws {E_INVALID_ARG} Over 4 MiB, or not text or bytes.
+   * @throws {E_QUOTA} Over 16 MiB is already waiting: `reason` `'messageBacklogFull'`.
+   * @throws {E_INVALID_STATE} After your `close()`.
+   * @throws {E_NETWORK} The connection ended; the same error `messages` throws.
+   * @throws {E_TIMEOUT} It was lost to `idleTimeoutMs`.
+   * @throws {E_ABORT} `signal` was aborted.
+   */
+  send(data: string | BinaryFileData): Promise<void>;
+  /** Close after the waiting sends. Code 1000 or 3000–4999, reason at most 123 bytes. */
+  close(code?: number, reason?: string): void;
+}
+
 /** `lx.network`: connectivity, transfers and Wi-Fi. */
 export interface NetworkApi {
+  /**
+   * Connect to a `wss` URL; a dev session also accepts `ws`. Resolves once the socket can send. Redirects are not followed.
+   * @example
+   * ```ts
+   * const socket = await lx.network.webSocket('wss://example.com/chat');
+   * await socket.send('hello');
+   * for await (const message of socket.messages) console.log(message);
+   * ```
+   * @throws {E_INVALID_ARG} A URL that is not absolute ws or wss, or bad options.
+   * @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL.
+   * @throws {E_TIMEOUT} No handshake within `startTimeoutMs`, or an `AbortSignal.timeout` fired.
+   * @throws {E_NETWORK} The server answered with another status (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or no connection: DNS, TLS, refused, no subprotocol picked (`'connectionFailed'`).
+   * @throws {E_ABORT} `signal` was aborted.
+   */
+  webSocket(url: string | URL, options?: WebSocketOptions): Promise<WebSocketConnection>;
+
   /** Wi-Fi: scan, connect and follow the connected network. */
   readonly wifi: WifiApi;
 
@@ -1183,6 +1339,19 @@ export type AppearancePreferenceApi = Live<AppearancePreference> & {
 /** Audio playback owned by Logic: long-form players, short effects, and the output route. */
 export type AudioApi = {
     /**
+     * Record the microphone while the lxapp is shown, asking for permission first. The app's players pause; those with `resumeAfterInterruption` resume after.
+     * @supports audio.record
+     * @example
+     * ```ts
+     * const recording = lx.audio.record({ signal: page.signal });
+     * stop = () => recording.stop(); // for your Stop button
+     * const { path } = await recording.result;
+     * ```
+     * @throws {E_INVALID_ARG} Malformed options.
+     * @throws {E_NOT_SUPPORTED} `capabilities.audioRecord` does not let this lxapp record, or the host has no audio backend.
+     */
+    record(options?: AudioRecordOptions): AudioRecording;
+    /**
      * Create a foreground long-form player. With `signal` it ends with the page; without one it
      * lives until the lxapp is destroyed, so a player created in a shared module serves every page.
      * @example
@@ -1237,8 +1406,8 @@ export type AudioInterruption = {
     resumed: boolean;
 };
 
-/** Cause of an audio interruption. */
-export type AudioInterruptionReason = 'system' | 'call' | 'otherApp' | 'focusTaken' | 'appHidden';
+/** Cause of an audio interruption; `recording` is this app using the microphone. */
+export type AudioInterruptionReason = 'system' | 'call' | 'otherApp' | 'focusTaken' | 'appHidden' | 'recording';
 
 /** Queue item transition payload delivered to `AudioPlayer.onItemChange`. */
 export type AudioItemChange = {
@@ -1292,7 +1461,7 @@ export type AudioPlayer = {
      * @supports audio.output.earpiece
      * @throws {E_NOT_SUPPORTED} Earpiece output requested on a device without a receiver (`reason: 'audioOutputUnsupported'`).
      * @throws {E_ABORT} A later `pause`, `stop` or `load` took over.
-     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden or another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
+     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden (`'appHidden'`), another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
      */
     play(): Promise<void>;
     /**
@@ -2346,6 +2515,7 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `networkUnavailable` with `E_NETWORK`
  * - `serverErrorStatus` with `E_NETWORK`
  * - `connectionFailed` with `E_NETWORK`
+ * - `connectionClosed` with `E_NETWORK`
  * - `deviceUnsupported` with `E_NOT_SUPPORTED`
  * - `hostUpgradeRequired` with `E_NOT_SUPPORTED`
  * - `wifiSystemError` with `E_NETWORK`
@@ -2375,6 +2545,8 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `audioDisposed` with `E_INVALID_STATE`
  * - `audioInterrupted` with `E_INVALID_STATE`
  * - `audioNotLoaded` with `E_INVALID_STATE`
+ * - `microphoneInUse` with `E_INVALID_STATE`
+ * - `appHidden` with `E_INVALID_STATE`
  * - `sourceInvalid` with `E_INVALID_ARG`
  * - `sourceNotGranted` with `E_PERMISSION_DENIED`
  * - `sourceIsDownload` with `E_NOT_SUPPORTED`
@@ -2408,7 +2580,7 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `handleForgotten` with `E_NOT_FOUND`
  * - `pickerOpen` with `E_INVALID_STATE`
  */
-export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSeekUnsupported' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen';
+export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'connectionClosed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'microphoneInUse' | 'appHidden' | 'sourceInvalid' | 'sourceNotGranted' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSeekUnsupported' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen';
 
 /** The reasons each code may carry, for `LxReasonOf<C>`. */
 export type LxReasonByCode = {
@@ -2423,11 +2595,11 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_INVALID_DATA: 'videoDecodeFailed' | 'imageDecodeFailed';
     /** The reasons an error with this code may carry. */
-    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired' | 'pickerOpen';
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'microphoneInUse' | 'appHidden' | 'webviewCrashed' | 'webviewNotReady' | 'desktopUnavailable' | 'hostRunRequired' | 'pickerOpen';
     /** The reasons an error with this code may carry. */
     E_IO: 'storageFull';
     /** The reasons an error with this code may carry. */
-    E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'wifiSystemError' | 'wifiPasswordWrong';
+    E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'connectionClosed' | 'wifiSystemError' | 'wifiPasswordWrong';
     /** The reasons an error with this code may carry. */
     E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'appNotInstalled' | 'elementNotFound' | 'staleTarget' | 'pageNotFound' | 'handleForgotten';
     /** The reasons an error with this code may carry. */
@@ -2814,9 +2986,9 @@ export type PageResult =
     };
 
 /** A permission `lx.device.permission.get` reads and `lx.device.permission.request` asks for. */
-export type PermissionName = 'location' | 'camera' | 'photos' | 'notifications';
+export type PermissionName = 'location' | 'camera' | 'photos' | 'microphone' | 'notifications';
 
-/** A permission's state: `prompt` means the person has not been asked yet. */
+/** A permission's state: `prompt` means asking would show the system's prompt; `denied`, that only the app's settings can change it. */
 export type PermissionState = 'granted' | 'denied' | 'prompt';
 
 /** Options for `lx.pick.code`. */
@@ -5015,26 +5187,42 @@ export interface PermissionApi {
    * @supports device.permission.location
    * @supports device.permission.camera
    * @supports device.permission.photos
+   * @supports device.permission.microphone
    * @supports host.notification
    * @throws {E_INVALID_ARG} A name outside `PermissionName`.
    * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
    */
   get(name: PermissionName): Promise<PermissionState>;
   /**
-   * Ask for a permission. Prompts where the OS has a prompt and the person has
-   * not answered; otherwise resolves the current setting. Resolves `'prompt'`
-   * when the system lets the person leave the prompt unanswered; where the
-   * system prompt cannot be dismissed, the call waits for an answer.
+   * Ask for a permission: prompts if the person has not answered yet, else
+   * resolves the current setting; `'prompt'` when the system would ask again, as after a prompt
+   * left unanswered or, on Android, a first refusal.
    * @permission notifications
    * @supports device.permission.location
    * @supports device.permission.camera
    * @supports device.permission.photos
+   * @supports device.permission.microphone
    * @supports host.notification
    * @throws {E_INVALID_ARG} A name outside `PermissionName`.
    * @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.
    * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
    */
   request(name: PermissionName): Promise<PermissionState>;
+  /**
+   * Open the system settings where the person changes a permission they denied: this app's own page
+   * on phones, the privacy pane on desktops, also where `get` cannot read the permission. Resolves
+   * once it opens. Call it from a button the person presses, never as they refuse; `get` again in
+   * the page's `onShow`.
+   * @example
+   * ```ts
+   * const actions = {
+   * openSettings: () => lx.device.permission.openSettings('microphone'),
+   * };
+   * ```
+   * @throws {E_INVALID_ARG} A name outside `PermissionName`.
+   * @throws {E_INVALID_STATE} A guest lxapp calls while it is hidden: `reason` `'appHidden'`.
+   */
+  openSettings(name: PermissionName): Promise<void>;
 }
 
 export interface PickApi {
@@ -5506,6 +5694,8 @@ export interface LxFeatureMap {
   'audio.output.earpiece': true;
   /** Playback can switch to the earpiece when the phone is held to the ear. */
   'audio.proximity': true;
+  /** `capabilities.audioRecord` lets this lxapp record; a device without a microphone still answers true. */
+  'audio.record': true;
   /** This build carries the automation drivers `automation()` returns. */
   'automation': true;
   /** `lx.control.autostart` can launch the product at sign-in: macOS or Windows, with `capabilities.autostart`. */
@@ -5526,6 +5716,8 @@ export interface LxFeatureMap {
   'device.permission.camera': true;
   /** `lx.device.permission` can ask for location. */
   'device.permission.location': true;
+  /** `lx.device.permission` can ask for the microphone: the host lets this lxapp record. */
+  'device.permission.microphone': true;
   /** `lx.device.permission` can ask for the photo library. */
   'device.permission.photos': true;
   /** The host can sample accelerometer data for a page. */

@@ -2916,12 +2916,13 @@ pub fn check_web_permission_policy(
     webtag_str: &str,
     native_view_token: &str,
     origin: &str,
+    microphone: bool,
 ) -> bool {
     let webtag = WebTag::from(webtag_str);
     let Some(webview) = webview_for_native_generation(&webtag, native_view_token) else {
         return false;
     };
-    webview.check_permission_origin(origin, None)
+    webview.check_permission_origin(origin, None, microphone)
 }
 
 extern "C" fn on_embed_message_received(

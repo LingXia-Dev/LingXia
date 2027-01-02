@@ -14,7 +14,7 @@ import java.util.ArrayDeque
 /** The lx feature that needs a runtime permission. */
 enum class PermissionFeature {
     CAMERA, SCAN_CODE, MEDIA_LIBRARY, LOCATION, WIFI, NOTIFICATION,
-    /** A web page's microphone-only capture; one with a camera is [CAMERA]. */
+    /** Voice recording or a web page's microphone-only capture; one with a camera is [CAMERA]. */
     MICROPHONE,
 }
 
@@ -79,8 +79,8 @@ object PermissionGates {
 
     /**
      * Runs [prompt] unless the host gate denies, in which case [declined] runs
-     * instead. [prompt] receives a completion to call with the result. Without
-     * a gate, [prompt] runs synchronously on the caller's thread.
+     * instead. [prompt] receives a completion to call with the result. One at a
+     * time on the main thread: Android cancels a request made during another.
      */
     fun run(
         activity: Activity,
@@ -89,10 +89,7 @@ object PermissionGates {
         declined: () -> Unit,
         prompt: (finish: (Boolean) -> Unit) -> Unit,
     ) {
-        val gate = gate ?: run {
-            prompt {}
-            return
-        }
+        val gate = gate
         onMain {
             queue.add { gateOne(gate, activity, feature, permissions.toList(), declined, prompt) }
             if (!busy) next()
@@ -106,7 +103,7 @@ object PermissionGates {
     }
 
     private fun gateOne(
-        gate: PermissionGate,
+        gate: PermissionGate?,
         activity: Activity,
         feature: PermissionFeature,
         permissions: List<String>,
@@ -133,7 +130,7 @@ object PermissionGates {
             val prompted = stage == 1
             stage = 2
             activity.application.unregisterActivityLifecycleCallbacks(watcher)
-            if (prompted && outcome != null) gate.afterPrompt(request, outcome) else declined()
+            if (prompted && outcome != null) gate?.afterPrompt(request, outcome) else declined()
             next()
         }
 
@@ -178,21 +175,31 @@ object PermissionGates {
                 }
             }
         }
-        gate.beforePrompt(request)
+        if (gate != null) gate.beforePrompt(request) else request.proceed()
     }
 
     private fun isGranted(activity: Activity, permission: String) =
         ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
 
-    private fun rationale(activity: Activity, permission: String) =
+    internal fun rationale(activity: Activity, permission: String) =
         ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
 
-    private fun prefs(activity: Activity) =
-        activity.applicationContext.getSharedPreferences("lingxia_permission_prompts", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("lingxia_permission_prompts", Context.MODE_PRIVATE)
 
-    private fun asked(activity: Activity, permission: String) = prefs(activity).getBoolean(permission, false)
+    internal fun asked(context: Context, permission: String) = prefs(context).getBoolean(permission, false)
 
-    private fun markAsked(activity: Activity, permissions: List<String>) {
+    /** Whether the system has stopped prompting for [permission], judged by its last prompt. */
+    internal fun blocked(context: Context, permission: String) =
+        prefs(context).getBoolean("$permission.blocked", false)
+
+    internal fun markBlocked(context: Context, permission: String, blocked: Boolean) {
+        if (blocked(context, permission) != blocked) {
+            prefs(context).edit().putBoolean("$permission.blocked", blocked).apply()
+        }
+    }
+
+    internal fun markAsked(activity: Activity, permissions: List<String>) {
         prefs(activity).edit().apply { permissions.forEach { putBoolean(it, true) } }.apply()
     }
 

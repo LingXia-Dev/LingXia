@@ -4719,5 +4719,197 @@
   },
   "lab.glass.part": {
     "defaultMessage": "分开"
+  },
+  "record.title": {
+    "defaultMessage": "语音实验室"
+  },
+  "record.detail": {
+    "defaultMessage": "离线识别、云端转写与录音回放"
+  },
+  "record.seconds": {
+    "defaultMessage": "{time} <unit>秒</unit>"
+  },
+  "record.ready": {
+    "defaultMessage": "可以开始录音"
+  },
+  "record.recording": {
+    "defaultMessage": "正在录音"
+  },
+  "record.saved": {
+    "defaultMessage": "已保存 · {kb, number} KB · {khz, number} kHz"
+  },
+  "record.start": {
+    "defaultMessage": "开始录音"
+  },
+  "record.opening": {
+    "defaultMessage": "正在打开麦克风…"
+  },
+  "record.clip": {
+    "defaultMessage": "录音"
+  },
+  "record.unavailable": {
+    "defaultMessage": "当前环境无法录音"
+  },
+  "record.deniedTitle": {
+    "defaultMessage": "麦克风权限已关闭"
+  },
+  "record.denied": {
+    "defaultMessage": "请在系统设置中允许使用麦克风。"
+  },
+  "record.openSettings": {
+    "defaultMessage": "打开设置"
+  },
+  "record.failedTitle": {
+    "defaultMessage": "录音失败"
+  },
+  "record.failed": {
+    "defaultMessage": "请检查麦克风后重试。"
+  },
+  "record.rate": {
+    "defaultMessage": "采样率"
+  },
+  "record.local": {
+    "defaultMessage": "仅存本机"
+  },
+  "speech.source": {
+    "defaultMessage": "识别方式"
+  },
+  "speech.local": {
+    "defaultMessage": "本机离线"
+  },
+  "speech.cloud": {
+    "defaultMessage": "云端"
+  },
+  "speech.recorder": {
+    "defaultMessage": "仅录音"
+  },
+  "speech.privacy": {
+    "defaultMessage": "语音仅在本机处理。下载语言模型后即可离线转写。"
+  },
+  "speech.language": {
+    "defaultMessage": "识别语言"
+  },
+  "speech.settings": {
+    "defaultMessage": "录音设置"
+  },
+  "speech.settingsFor": {
+    "defaultMessage": "录音设置：{summary}"
+  },
+  "speech.level": {
+    "defaultMessage": "麦克风音量"
+  },
+  "speech.modelTitle": {
+    "defaultMessage": "离线转写"
+  },
+  "speech.model": {
+    "defaultMessage": "{language} 模型"
+  },
+  "speech.modelReady": {
+    "defaultMessage": "可离线使用"
+  },
+  "speech.downloading": {
+    "defaultMessage": "正在下载模型"
+  },
+  "speech.install": {
+    "defaultMessage": "下载模型 · {mb} MiB"
+  },
+  "speech.remove": {
+    "defaultMessage": "删除 {language} 模型"
+  },
+  "speech.removeTitle": {
+    "defaultMessage": "删除 {language} 模型？"
+  },
+  "speech.removeDetail": {
+    "defaultMessage": "重新下载模型之前，以下语言无法离线转写：{language}。"
+  },
+  "speech.removeConfirm": {
+    "defaultMessage": "删除模型"
+  },
+  "speech.modelErrorTitle": {
+    "defaultMessage": "模型不可用"
+  },
+  "speech.modelError": {
+    "defaultMessage": "请检查网络和剩余空间后重试。"
+  },
+  "speech.provider": {
+    "defaultMessage": "识别服务"
+  },
+  "speech.fileOnly": {
+    "defaultMessage": "{provider} 仅支持转写已完成的录音。"
+  },
+  "speech.shared": {
+    "defaultMessage": "音频会发送给 {provider}，可能产生费用。"
+  },
+  "speech.notice": {
+    "defaultMessage": "录音或发送已有录音会将音频上传给所选服务，可能产生费用。Qwen 需使用 DashScope 北京地域的 API Key。"
+  },
+  "speech.keyTitle": {
+    "defaultMessage": "使用自己的 API Key"
+  },
+  "speech.keyDetail": {
+    "defaultMessage": "本机将 API Key 和音频直接发送给所选服务商。LingXia 不收集、不保存你的 API Key。"
+  },
+  "speech.key": {
+    "defaultMessage": "填写 API Key"
+  },
+  "speech.code": {
+    "defaultMessage": "{provider} API Key"
+  },
+  "speech.codeHint": {
+    "defaultMessage": "LingXia 不收集、不保存你的 API Key。切换服务商或离开云端模式时会自动清空。"
+  },
+  "speech.mode": {
+    "defaultMessage": "转写时机"
+  },
+  "speech.live": {
+    "defaultMessage": "实时识别"
+  },
+  "speech.file": {
+    "defaultMessage": "录完识别"
+  },
+  "speech.transcript": {
+    "defaultMessage": "转写结果"
+  },
+  "speech.hintLive": {
+    "defaultMessage": "说话时，文字会实时显示在这里。"
+  },
+  "speech.hintFile": {
+    "defaultMessage": "停止录音后，文字会显示在这里。"
+  },
+  "speech.none": {
+    "defaultMessage": "这段录音还没有转写结果。"
+  },
+  "speech.working": {
+    "defaultMessage": "正在转写…"
+  },
+  "speech.compare": {
+    "defaultMessage": "这段录音的其他结果"
+  },
+  "speech.send": {
+    "defaultMessage": "将录音发送给 {provider}"
+  },
+  "speech.retry": {
+    "defaultMessage": "在本机转写"
+  },
+  "speech.rate": {
+    "defaultMessage": "请用 16 kHz 录音以使用离线模型。"
+  },
+  "speech.failedTitle": {
+    "defaultMessage": "转写失败"
+  },
+  "speech.failed": {
+    "defaultMessage": "请检查模型，或网络和 API Key，再用保留的录音重试。"
+  },
+  "speech.empty": {
+    "defaultMessage": "未检测到语音"
+  },
+  "speech.latency": {
+    "defaultMessage": "首字 {first, number} 毫秒 · 总计 {total, number} 毫秒"
+  },
+  "speech.copy": {
+    "defaultMessage": "复制转写结果"
+  },
+  "speech.copied": {
+    "defaultMessage": "已复制转写结果"
   }
 }

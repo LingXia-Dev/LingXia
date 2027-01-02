@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { text } from 'node:stream/consumers';
 import { after, before, test } from 'node:test';
 import { createFixtureServer, digest } from './http-fixture.mjs';
 
@@ -166,4 +168,55 @@ test('serves the browser fixture pages and host files for uploads', async () => 
   const { files } = await (await fetch(`${base}/browser/files`)).json();
   assert.deepEqual(files.map((path) => path.split(/[\\/]/).pop()), ['a.txt', 'b.png']);
   assert.equal(readFileSync(files[0], 'utf8'), 'hello');
+});
+
+/** Opens `path` with Node's own client and waits for its end. */
+function exchange(path, { protocols, onOpen } = {}) {
+  return new Promise((resolve) => {
+    const socket = new WebSocket(base.replace('http:', 'ws:') + path, protocols);
+    socket.binaryType = 'arraybuffer';
+    const messages = [];
+    socket.onopen = () => onOpen?.(socket);
+    socket.onmessage = ({ data }) => {
+      messages.push(data);
+      if (path.startsWith('/echo') && data === 'done') socket.close(1000);
+    };
+    socket.onclose = ({ code, reason }) => resolve({ messages, code, reason, protocol: socket.protocol });
+  });
+}
+
+const webSockets = { skip: typeof WebSocket === 'function' ? false : 'this Node has no WebSocket client' };
+
+test('echoes WebSocket text and bytes of every frame size', webSockets, async () => {
+  const large = new Uint8Array(70_000).fill(7);
+  const { messages, code, protocol } = await exchange('/echo?protocol=chat', { protocols: ['chat'], onOpen: (socket) => {
+    for (const message of ['hi', 'x'.repeat(300), large, 'done']) socket.send(message);
+  } });
+  assert.equal(protocol, 'chat');
+  assert.deepEqual([messages[0], messages[1].length, new Uint8Array(messages[2])], ['hi', 300, large]);
+  assert.equal(code, 1000);
+});
+
+test('ends a WebSocket by code, by loss and after a flood', webSockets, async () => {
+  assert.deepEqual(await exchange('/close?code=4001&reason=later'), { messages: ['last'], code: 4001, reason: 'later', protocol: '' });
+  assert.equal((await exchange('/drop')).code, 1006);
+  const flood = await exchange('/flood?count=50');
+  assert.deepEqual([flood.messages.length, flood.code], [50, 4001]);
+});
+
+test('streams paced audio frames that count up', webSockets, async () => {
+  const { messages, code } = await exchange('/pcm?frames=3');
+  const samples = messages.flatMap((bytes) => [...new Int16Array(bytes)]);
+  assert.equal(samples.length, 960);
+  assert.equal(samples.findIndex((value, at) => value !== at), -1);
+  assert.equal(code, 1000);
+});
+
+test('refuses a WebSocket handshake with the status in the path', webSockets, async () => {
+  const response = await new Promise((resolve, reject) => {
+    request(`${base}/401`, { headers: { connection: 'Upgrade', upgrade: 'websocket' } }, resolve).on('error', reject).end();
+  });
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.headers['x-lx-test'], 'refusal');
+  assert.equal(await text(response), 'refused 401');
 });

@@ -103,8 +103,8 @@ const buildEnv: 'dev' | 'prod' = lx.host.info.buildEnv;
 // @ts-expect-error the build environment is lx.host.info.buildEnv
 void lx.host.env;
 const notifyPermission: Promise<PermissionState> = lx.device.permission.get('notifications');
-// @ts-expect-error only the four named permissions
-void lx.device.permission.get('microphone');
+// @ts-expect-error only the named permissions
+void lx.device.permission.get('bluetooth');
 const hostOs: HostOs = lx.host.info.os;
 const deviceOs: HostOs = lx.device.info.os;
 const showEvent: AppShowEvent = { reason: "switchBack" };

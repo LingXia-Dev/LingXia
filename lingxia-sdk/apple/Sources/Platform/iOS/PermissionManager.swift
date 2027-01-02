@@ -41,7 +41,10 @@ enum PermissionManager {
     }
 
     @MainActor
-    static func ensureMicrophoneAccess(completion: @escaping (Bool) -> Void) {
+    static func ensureMicrophoneAccess(
+        for feature: PermissionFeature,
+        completion: @escaping (Bool) -> Void
+    ) {
         let audioSession = AVAudioSession.sharedInstance()
         let status = audioSession.recordPermission
         if status == .granted {
@@ -49,7 +52,7 @@ enum PermissionManager {
             return
         }
         PermissionGates.run(
-            .camera,
+            feature,
             permission: "microphone",
             blocked: status != .undetermined,
             declined: { completion(false) }

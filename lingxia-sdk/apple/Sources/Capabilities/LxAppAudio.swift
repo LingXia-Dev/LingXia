@@ -119,6 +119,8 @@ private final class AudioBackend {
         let id = (command["id"] as? NSNumber)?.uint64Value ?? 0
         let number = { (key: String) in (command[key] as? NSNumber) }
         switch op {
+        case "record.start": Microphone.shared.start(id)
+        case "record.stop": Microphone.shared.stop(id)
         case "player.create":
             players[id]?.release()
             players[id] = Player(id: id, tickMs: number("tickMs")?.intValue ?? 250)
@@ -867,6 +869,8 @@ private final class Session {
             // hide already paused everything.
             if appWasSuspended { return }
             emit(["event": "interruption", "phase": "began", "reason": "otherApp", "shouldResume": false])
+            // After the event: the recording it ends must not give players back before the system does.
+            Microphone.shared.interrupt()
         case .ended:
             emit(["event": "interruption", "phase": "ended", "reason": "otherApp", "shouldResume": shouldResume])
         default:
@@ -1008,3 +1012,117 @@ private enum MacOutput {
     }
 }
 #endif
+
+/// Posts a `RecordStatus` word per change.
+@MainActor
+private final class Microphone {
+    static let shared = Microphone()
+    private var active: UInt64?
+    private var engine: AVAudioEngine?
+    private var observer: NSObjectProtocol?
+
+    func start(_ id: UInt64) {
+        active = id
+        let answered: @Sendable (Bool) -> Void = { granted in
+            onMain { Microphone.shared.open(id, granted: granted) }
+        }
+        #if os(iOS)
+        PermissionManager.ensureMicrophoneAccess(for: .microphone, completion: answered)
+        #else
+        // Before the prompt: there is nothing to permit.
+        guard AVCaptureDevice.default(for: .audio) != nil else { return post(id, "missing") }
+        AVCaptureDevice.requestAccess(for: .audio, completionHandler: answered)
+        #endif
+    }
+
+    private func open(_ id: UInt64, granted: Bool) {
+        guard active == id else { return }
+        guard granted else { return post(id, "denied") }
+        post(id, "opening")
+        #if os(iOS)
+        let setup = AudioSessionSetup(category: .playAndRecord, options: [.defaultToSpeaker, .allowBluetooth])
+        LxAudioSession.owner.claim(.microphone, setup) { result in
+            onMain {
+                let mic = Microphone.shared
+                guard mic.active == id else { return }
+                // A call or another app holds the session.
+                guard case .success = result else { return mic.post(id, "interrupted") }
+                guard AVAudioSession.sharedInstance().isInputAvailable else { return mic.post(id, "missing") }
+                mic.listen(id)
+            }
+        }
+        #else
+        listen(id)
+        #endif
+    }
+
+    private func listen(_ id: UInt64) {
+        let input = AVAudioEngine()
+        let node = input.inputNode
+        let format = node.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0, !format.isInterleaved,
+              format.commonFormat == .pcmFormatFloat32 else { return post(id, "failed") }
+        node.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(id))
+        engine = input
+        do {
+            try input.start()
+            observer = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange, object: input, queue: .main
+            ) { _ in
+                // Later: an engine released inside its own notification can deadlock.
+                DispatchQueue.main.async {
+                    let mic = Microphone.shared
+                    guard mic.active == id else { return }
+                    mic.detach()
+                    mic.listen(id)
+                }
+            }
+        } catch {
+            post(id, "failed")
+        }
+    }
+
+    private func post(_ id: UInt64, _ status: String) {
+        _ = onCallback(id, true, status)
+    }
+
+    // Construct outside MainActor because AVAudioEngine invokes this on its tap thread.
+    nonisolated private static func tap(_ id: UInt64) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            guard let planes = buffer.floatChannelData else { return }
+            let count = Int(buffer.format.channelCount)
+            var pcm = [Int16]()
+            pcm.reserveCapacity(Int(buffer.frameLength) * count)
+            for frame in 0..<Int(buffer.frameLength) {
+                for channel in 0..<count {
+                    let value = max(-1, min(1, planes[channel][frame]))
+                    pcm.append(Int16(value * 32767).littleEndian)
+                }
+            }
+            pcm.withUnsafeBytes { bytes in
+                _ = onAudioPcm(id, UInt32(buffer.format.sampleRate), UInt32(count), bytes.bindMemory(to: UInt8.self))
+            }
+        }
+    }
+
+    func interrupt() {
+        if let id = active { post(id, "interrupted") }
+    }
+
+    private func detach() {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+    }
+
+    func stop(_ id: UInt64) {
+        guard active == id else { return }
+        active = nil
+        detach()
+        #if os(iOS)
+        LxAudioSession.owner.release(.microphone)
+        #endif
+    }
+}

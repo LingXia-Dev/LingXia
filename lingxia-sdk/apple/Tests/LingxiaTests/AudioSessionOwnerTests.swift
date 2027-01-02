@@ -94,6 +94,31 @@ final class AudioSessionOwnerTests: XCTestCase {
         XCTAssertEqual(system.calls.last, "off")
     }
 
+    func testPlaybackKeepsTheMicrophonesSetupUntilTheRecordingEnds() {
+        let system = System()
+        let owner = system.owner()
+        wait(for: [claim(owner, .microphone, "record")], timeout: 5)
+        wait(for: [claim(owner, .audio, "music")], timeout: 5)
+        wait(for: [claim(owner, nil, "video")], timeout: 5)
+        XCTAssertEqual(Set(system.calls), ["on record"])
+        wait(for: [released(owner, .microphone)], timeout: 5)
+        XCTAssertEqual(system.calls.last, "on music")
+        wait(for: [released(owner, .audio)], timeout: 5)
+        XCTAssertEqual(system.calls.last, "off")
+    }
+
+    func testPlaybackEndingDuringARecordingLeavesTheSessionAlone() {
+        let system = System()
+        let owner = system.owner()
+        wait(for: [claim(owner, .microphone, "record")], timeout: 5)
+        wait(for: [claim(owner, .audio, "music")], timeout: 5)
+        let before = system.calls
+        wait(for: [released(owner, .audio)], timeout: 5)
+        XCTAssertEqual(system.calls, before)
+        wait(for: [released(owner, .microphone)], timeout: 5)
+        XCTAssertEqual(system.calls.last, "off")
+    }
+
     func testARefusedClaimReportsItsErrorAndHoldsNothing() {
         let system = System()
         let owner = system.owner()

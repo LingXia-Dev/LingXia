@@ -1,3 +1,4 @@
+import { PermissionManager } from '../../app/PermissionManager';
 import { audio } from '@kit.AudioKit';
 import { BusinessError, runningLock } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
@@ -771,6 +772,12 @@ export class LxAppAudio {
     }
     const id = command.id ?? -1;
     switch (command.op) {
+      case 'record.start':
+        Microphone.start(id);
+        break;
+      case 'record.stop':
+        Microphone.stop(id);
+        break;
       case 'player.create':
         LxAppAudio.players.get(id)?.dispose();
         LxAppAudio.players.set(id, new AudioPlayerSlot(id, command.tickMs ?? 250));
@@ -930,5 +937,86 @@ export class LxAppAudio {
         LxLog.w(TAG, `proximity unhold: ${error}`);
       }
     }
+  }
+}
+
+/** Posts a `RecordStatus` word per change. */
+class Microphone {
+  private static id: number = -1;
+  private static input: audio.AudioCapturer | undefined = undefined;
+  /** Opening and releasing in order: a capturer is gone before the next one opens. */
+  private static tail: Promise<void> = Promise.resolve();
+
+  private static post(id: number, status: string): void {
+    if (id === Microphone.id) liblingxia.onCallback(id.toString(), true, status);
+  }
+
+  static async start(id: number): Promise<void> {
+    Microphone.id = id;
+    try {
+      const inputs = audio.getAudioManager().getRoutingManager()
+        .getDevicesSync(audio.DeviceFlag.INPUT_DEVICES_FLAG);
+      if (inputs.length === 0) {
+        Microphone.post(id, 'missing');
+        return;
+      }
+      if (!await PermissionManager.ensureMicrophoneAccess()) {
+        Microphone.post(id, 'denied');
+        return;
+      }
+    } catch (error) {
+      LxLog.w(TAG, `microphone access: ${error}`);
+      Microphone.post(id, 'failed');
+      return;
+    }
+    Microphone.post(id, 'opening');
+    Microphone.tail = Microphone.tail.then(() => Microphone.open(id));
+  }
+
+  private static async open(id: number): Promise<void> {
+    if (id !== Microphone.id) return;
+    try {
+      const options: audio.AudioCapturerOptions = {
+        streamInfo: {
+          samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_48000,
+          channels: audio.AudioChannel.CHANNEL_1,
+          sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_S16LE,
+          encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW
+        },
+        capturerInfo: { source: audio.SourceType.SOURCE_TYPE_MIC, capturerFlags: 0 }
+      };
+      const input = await audio.createAudioCapturer(options);
+      // Its `stop` may have run already; the release it queued comes after this.
+      Microphone.input = input;
+      if (id !== Microphone.id) return;
+      input.on('readData', (buffer: ArrayBuffer) => {
+        if (id !== Microphone.id) return;
+        liblingxia.onAudioPcm(id.toString(), new Uint8Array(buffer));
+      });
+      input.on('audioInterrupt', (event: audio.InterruptEvent) => {
+        if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_STOP ||
+            event.hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE) {
+          Microphone.post(id, 'interrupted');
+        }
+      });
+      await input.start();
+    } catch (error) {
+      LxLog.w(TAG, `microphone open: ${error}`);
+      Microphone.post(id, 'failed');
+    }
+  }
+
+  static stop(id: number): void {
+    if (Microphone.id !== id) return;
+    Microphone.id = -1;
+    Microphone.tail = Microphone.tail.then(() => Microphone.release());
+  }
+
+  private static async release(): Promise<void> {
+    const input = Microphone.input;
+    Microphone.input = undefined;
+    if (!input) return;
+    try { await input.stop(); } catch (_) {}
+    try { await input.release(); } catch (_) {}
   }
 }

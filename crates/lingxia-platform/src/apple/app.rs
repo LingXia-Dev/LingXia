@@ -1315,6 +1315,7 @@ impl HostCapabilities for Platform {
                 location: true,
                 camera: true,
                 photos: true,
+                microphone: true,
             },
             pickers: PickerCapabilities {
                 directory: true,
@@ -1353,6 +1354,7 @@ impl HostCapabilities for Platform {
                 location: true,
                 camera: true,
                 photos: true,
+                microphone: true,
             },
             pickers: PickerCapabilities {
                 directory: true,
@@ -1395,6 +1397,14 @@ impl Permissions for Platform {
         })
         .await?;
         PermissionState::from_native(&word)
+    }
+
+    async fn open_permission_settings(&self, name: &'static str) -> Result<(), Error> {
+        if crate::rt::blocking(move || Ok::<_, Error>(ffi::open_permission_settings(name))).await? {
+            Ok(())
+        } else {
+            Err(Error::internal("the system settings did not open"))
+        }
     }
 }
 

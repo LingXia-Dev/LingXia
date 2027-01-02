@@ -1485,6 +1485,25 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onCallback(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onAudioPcm(
+    mut env: EnvUnowned,
+    _class: JClass,
+    id: jlong,
+    rate: jint,
+    bytes: jni::objects::JByteArray,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        Ok(lingxia_platform::traits::audio::deliver_pcm(
+            id as u64,
+            rate as u32,
+            1,
+            env.convert_byte_array(&bytes)?,
+        ))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Binary callback for `AppScreenshot.captureWindow`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppScreenshotResult(

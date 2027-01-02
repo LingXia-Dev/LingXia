@@ -42,6 +42,7 @@ pub enum PermissionKind {
     Location,
     Camera,
     Photos,
+    Microphone,
 }
 
 impl PermissionKind {
@@ -50,6 +51,7 @@ impl PermissionKind {
             "location" => Some(Self::Location),
             "camera" => Some(Self::Camera),
             "photos" => Some(Self::Photos),
+            "microphone" => Some(Self::Microphone),
             _ => None,
         }
     }
@@ -60,6 +62,7 @@ impl PermissionKind {
             Self::Location => "location",
             Self::Camera => "camera",
             Self::Photos => "photos",
+            Self::Microphone => "microphone",
         }
     }
 }
@@ -88,6 +91,13 @@ pub trait Permissions: Send + Sync + 'static {
         &self,
         kind: PermissionKind,
     ) -> impl Future<Output = Result<PermissionState, Error>> + Send;
+
+    /// Opens the system settings where the person changes `name`: a `PermissionKind` name or
+    /// `notifications`. Resolves once they are asked to open, not when the person returns.
+    fn open_permission_settings(
+        &self,
+        name: &'static str,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 }
 
 #[cfg(test)]

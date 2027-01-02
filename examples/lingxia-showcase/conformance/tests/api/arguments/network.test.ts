@@ -32,6 +32,23 @@ argumentContracts({
       ['missing file', [url, { path: missing }], 'E_NOT_FOUND'],
     ],
   },
+  'network.webSocket': {
+    refuseOnly: true,
+    rows: [
+      ['relative address', ['relative'], 'E_INVALID_ARG'],
+      ['http scheme', [url], 'E_INVALID_ARG'],
+      ['reserved header', ['wss://example.com', { headers: { Host: 'elsewhere' } }], 'E_INVALID_ARG'],
+      ['duplicate protocol', ['wss://example.com', { protocols: ['chat', 'chat'] }], 'E_INVALID_ARG'],
+      ['object url', [{ url: 'wss://example.com' }], 'E_INVALID_ARG'],
+      ['options not object', ['wss://example.com', 'x'], 'E_INVALID_ARG'],
+      ['number header', ['wss://example.com', { headers: { Accept: 1 } }], 'E_INVALID_ARG'],
+      ['protocols not array', ['wss://example.com', { protocols: 'chat' }], 'E_INVALID_ARG'],
+      ['zero startTimeoutMs', ['wss://example.com', { startTimeoutMs: 0 }], 'E_INVALID_ARG'],
+      ['negative idleTimeoutMs', ['wss://example.com', { idleTimeoutMs: -1 }], 'E_INVALID_ARG'],
+      ['signal not a signal', ['wss://example.com', { signal: {} }], 'E_INVALID_ARG'],
+      ['aborted handshake', ['wss://example.com', { signal: ABORTED }], 'E_ABORT'],
+    ],
+  },
   'network.wifi.connect': {
     feature: 'network.wifi',
     refuseOnly: true,

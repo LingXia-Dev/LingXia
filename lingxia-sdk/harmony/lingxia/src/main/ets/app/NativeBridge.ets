@@ -633,8 +633,16 @@ class NativeBridge {
     });
 
     this.register('deviceRequestPermission', (callbackId: string, name: string): void => {
-      PermissionManager.requestDevicePermissionState(Lingxia.context, name).then((state: string) => {
+      PermissionManager.requestDevicePermissionState(name).then((state: string) => {
         onCallback(callbackId, true, state);
+      }).catch((error: Object) => {
+        onCallback(callbackId, false, String(error));
+      });
+    });
+
+    this.register('openPermissionSettings', (callbackId: string, _name: string): void => {
+      PermissionManager.openSettings().then(() => {
+        onCallback(callbackId, true, '');
       }).catch((error: Object) => {
         onCallback(callbackId, false, String(error));
       });

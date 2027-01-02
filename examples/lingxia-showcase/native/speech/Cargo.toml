@@ -1,0 +1,22 @@
+[package]
+name = "showcase-speech"
+version = "1.0.0"
+edition = "2024"
+publish = false
+links = "com.example.speech"
+
+[package.metadata.lingxia.extension]
+id = "com.example.speech"
+access = "host"
+
+[dependencies]
+lingxia = { version = "0.41.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["fs", "io-util", "sync", "rt"] }
+flate2 = "1"
+tempfile = "3"
+sha2 = "0.11"
+tinyasr = { path = "../vendor/tinyasr" }
+
+[build-dependencies]
+lingxia-native-codegen = "0.41.0"

@@ -216,6 +216,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.deviceRequestPermission")]
         fn device_request_permission(name: &str) -> String;
 
+        #[swift_bridge(swift_name = "LxApp.openPermissionSettings")]
+        fn open_permission_settings(name: &str) -> bool;
+
         // Host permission gate plus system prompt; blocks, so call off the main thread.
         #[swift_bridge(swift_name = "LxApp.requestPhotoAddAccess")]
         fn request_photo_add_access() -> bool;
@@ -512,12 +515,12 @@ pub use bridge::{
     host_roles_changed, navigate, notification_cancel, notification_cancel_all,
     notification_last_error, notification_permission, notification_request_permission,
     notification_show, on_home_first_ready, open_document_external, open_external, open_lxapp,
-    open_managed_native_surface, open_url, present_layout, present_surface, preview_media,
-    request_lxapp_main_activation, review_document, set_app_badge, set_host_color_mode,
-    set_managed_surface_visible, set_shell_pins, set_sidebar_actions, set_tray_badge,
-    set_tray_click_intercept, set_tray_icon, set_tray_menu, set_tray_title, set_tray_visible,
-    share, show_splash_campaign, show_surface, take_opened_url_tab_id, update_navbar_ui,
-    update_orientation_ui, update_tabbar_ui, update_tabbar_ui_async,
+    open_managed_native_surface, open_permission_settings, open_url, present_layout,
+    present_surface, preview_media, request_lxapp_main_activation, review_document, set_app_badge,
+    set_host_color_mode, set_managed_surface_visible, set_shell_pins, set_sidebar_actions,
+    set_tray_badge, set_tray_click_intercept, set_tray_icon, set_tray_menu, set_tray_title,
+    set_tray_visible, share, show_splash_campaign, show_surface, take_opened_url_tab_id,
+    update_navbar_ui, update_orientation_ui, update_tabbar_ui, update_tabbar_ui_async,
 };
 #[cfg(target_os = "macos")]
 pub use bridge::{bring_app_forward, reveal_in_file_manager, set_control_session_indicator};

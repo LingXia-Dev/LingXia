@@ -683,7 +683,9 @@ impl Platform for MacosPlatform {
         // builds keep the SwiftPM default signature so a notary outage or slow
         // upload can never break the local loop.
         if config.package || config.dmg {
-            apple::notarize::maybe_sign_and_notarize(&app_path)?;
+            // Without a lingxia.yaml this is the Runner, where every lxapp may record.
+            let microphone = config.lingxia_config.is_none() || config.microphone();
+            apple::notarize::maybe_sign_and_notarize(&app_path, microphone)?;
         } else {
             sign_dev_app(&app_path, &bundle_id);
         }

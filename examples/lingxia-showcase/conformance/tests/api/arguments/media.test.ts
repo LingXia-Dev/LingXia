@@ -106,6 +106,17 @@ argumentContracts({
       ['aborted signal', [`${dir}/a.wav`, { signal: ABORTED }], 'E_ABORT'],
     ],
   },
+  'audio.record': {
+    feature: 'audio.record',
+    refuseOnly: true,
+    rows: [
+      ['number options', [1], 'E_INVALID_ARG'],
+      ['signal that is not one', [{ signal: {} }], 'E_INVALID_ARG'],
+      ['unsupported rate', [{ sampleRate: 44100 }], 'E_INVALID_ARG'],
+      ['duration too long', [{ maxDurationMs: 600001 }], 'E_INVALID_ARG'],
+      ['zero duration', [{ maxDurationMs: 0 }], 'E_INVALID_ARG'],
+    ],
+  },
   'audio.route.watch': {
     feature: 'audio',
     rows: [['no callback', [], 'E_INVALID_ARG'], ['number callback', [1], 'E_INVALID_ARG']],

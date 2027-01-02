@@ -66,6 +66,135 @@ function parseMultipart(buffer, contentType) {
   return parts;
 }
 
+/** One unmasked WebSocket frame, as a server sends it. */
+function frame(opcode, payload) {
+  const bytes = Buffer.from(payload);
+  const head = Buffer.alloc(bytes.length < 126 ? 2 : bytes.length < 65536 ? 4 : 10);
+  head[0] = 0x80 | opcode;
+  if (head.length === 2) head[1] = bytes.length;
+  else if (head.length === 4) { head[1] = 126; head.writeUInt16BE(bytes.length, 2); }
+  else { head[1] = 127; head.writeBigUInt64BE(BigInt(bytes.length), 2); }
+  return Buffer.concat([head, bytes]);
+}
+
+/** Calls `receive(opcode, payload)` per whole client message. */
+function readFrames(socket, first, receive) {
+  let held = first;
+  let parts = [];
+  let kind = 0;
+  const take = () => {
+    while (held.length >= 2) {
+      const short = held[1] & 0x7f;
+      const wide = short === 126 ? 2 : short === 127 ? 8 : 0;
+      if (held.length < 2 + wide + 4) return;
+      const length = wide === 2 ? held.readUInt16BE(2) : wide === 8 ? Number(held.readBigUInt64BE(2)) : short;
+      const at = 2 + wide + 4;
+      if (held.length < at + length) return;
+      const mask = held.subarray(at - 4, at);
+      const payload = Buffer.from(held.subarray(at, at + length));
+      for (let i = 0; i < length; i += 1) payload[i] ^= mask[i % 4];
+      const opcode = held[0] & 0x0f;
+      const final = (held[0] & 0x80) !== 0;
+      held = held.subarray(at + length);
+      if (opcode >= 8) {
+        receive(opcode, payload);
+        continue;
+      }
+      if (opcode !== 0) kind = opcode;
+      parts.push(payload);
+      if (final) {
+        const whole = Buffer.concat(parts);
+        parts = [];
+        receive(kind, whole);
+      }
+    }
+  };
+  socket.on('data', (chunk) => {
+    held = Buffer.concat([held, chunk]);
+    take();
+  });
+  take();
+}
+
+const TEXT = 1, BINARY = 2, CLOSE = 8, PING = 9, PONG = 10;
+const WEB_SOCKET_ROUTES = ['/echo', '/close', '/drop', '/flood', '/silent', '/pcm'];
+
+function closePayload(code, reason) {
+  const head = Buffer.alloc(2);
+  head.writeUInt16BE(code);
+  return Buffer.concat([head, Buffer.from(reason)]);
+}
+
+/** The WebSocket routes, by hand: a server library would hide the failures they are for. */
+async function serveWebSocket(request, socket, first) {
+  socket.on('error', () => {});
+  const url = new URL(request.url, 'http://127.0.0.1');
+  const route = url.pathname;
+  if (!WEB_SOCKET_ROUTES.includes(route)) {
+    // `/401` and the like refuse the handshake with that status.
+    const status = /^\/[3-5]\d\d$/.test(route) ? Number(route.slice(1)) : 404;
+    const text = `refused ${status}`;
+    socket.end(`HTTP/1.1 ${status} Refused\r\ncontent-type: text/plain\r\nx-lx-test: refusal\r\n`
+      + `content-length: ${text.length}\r\nconnection: close\r\n\r\n${text}`);
+    return;
+  }
+  const accept = createHash('sha1')
+    .update(`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+  // `?protocol=` picks that subprotocol; without it none is picked.
+  const protocol = url.searchParams.get('protocol');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\n'
+    + `sec-websocket-accept: ${accept}\r\n${protocol ? `sec-websocket-protocol: ${protocol}\r\n` : ''}\r\n`);
+  const send = (opcode, payload = '') => socket.write(frame(opcode, payload));
+  const pong = Promise.withResolvers();
+  let closing = false;
+  const close = (code, reason) => {
+    closing = true;
+    send(CLOSE, closePayload(code, reason));
+  };
+  // Takes nothing and answers nothing, as a server behind a dead link.
+  if (route === '/silent') {
+    socket.pause();
+    return;
+  }
+  readFrames(socket, first, (opcode, payload) => {
+    if (opcode === CLOSE) {
+      if (!closing) send(CLOSE, payload);
+      socket.end();
+    } else if (opcode === PING) send(PONG, payload);
+    else if (opcode === PONG) pong.resolve(true);
+    else if (route === '/echo') send(opcode, payload);
+  });
+  if (route === '/echo') {
+    // Connecting says who did, so a spec can check what it sent.
+    if (url.searchParams.has('headers')) {
+      send(TEXT, JSON.stringify({
+        headerEcho: request.headers['x-lx-test'] ?? null,
+        userAgent: request.headers['user-agent'] ?? null,
+        protocols: request.headers['sec-websocket-protocol'] ?? null,
+      }));
+    }
+  } else if (route === '/close') {
+    send(TEXT, 'last');
+    close(size(url, 'code', 1000), url.searchParams.get('reason') ?? 'bye');
+  } else if (route === '/drop') {
+    socket.write(frame(TEXT, 'last'), () => setTimeout(() => socket.destroy(), 50));
+  } else if (route === '/flood') {
+    // Then a ping: 4001 when the client answers it with all this unread, 4002 when it does not.
+    for (let at = 0; at < size(url, 'count', 500); at += 1) send(TEXT, String(at));
+    send(PING, 'there?');
+    close(await Promise.race([pong.promise, sleep(5000).then(() => false)]) ? 4001 : 4002, 'flooded');
+  } else if (route === '/pcm') {
+    // 16-bit mono at 16 kHz in 20 ms frames, counting up, paced as a speech service sends them.
+    for (let at = 0; at < size(url, 'frames', 25) && !socket.destroyed; at += 1) {
+      const samples = Buffer.alloc(640);
+      for (let i = 0; i < 320; i += 1) samples.writeInt16LE((at * 320 + i) % 32768, i * 2);
+      send(BINARY, samples);
+      await sleep(20);
+    }
+    close(1000, 'done');
+  }
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createFixtureServer() {
@@ -356,6 +485,9 @@ export function createFixtureServer() {
       }
       json(500, { error: String(error) });
     }
+  });
+  server.on('upgrade', (request, socket, first) => {
+    serveWebSocket(request, socket, first).catch(() => socket.destroy());
   });
   server.on('close', () => {
     if (uploadDir) rmSync(uploadDir, { recursive: true, force: true });

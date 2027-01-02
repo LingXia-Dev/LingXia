@@ -587,6 +587,9 @@ internal object NativeApi {
     @JvmStatic
     external fun onCallback(id: Long, success: Boolean, data: String): Boolean
 
+    @JvmStatic
+    external fun onAudioPcm(id: Long, rate: Int, bytes: ByteArray): Boolean
+
     /**
      * Binary callback for [AppScreenshot.captureWindow]. Avoids Base64 + JSON overhead
      * and lets GPU/CPU surface compositing consume raw RGBA pixels directly.

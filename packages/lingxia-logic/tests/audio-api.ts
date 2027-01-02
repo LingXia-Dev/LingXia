@@ -63,6 +63,8 @@ const audioReasons: readonly LxErrorReason[] = [
   "audioDisposed",
   "audioInterrupted",
   "audioNotLoaded",
+  "microphoneInUse",
+  "appHidden",
 ];
 void audioReasons;
 

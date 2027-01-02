@@ -1166,6 +1166,12 @@ fn native_extension_reject(call_id: String, code: String, message: String) -> bo
         .is_ok_and(|call_id| lingxia_platform::extension_channel::reject(call_id, failure))
 }
 
+#[napi]
+fn on_audio_pcm(id: String, bytes: Uint8Array) -> bool {
+    id.parse()
+        .is_ok_and(|id| lingxia_platform::traits::audio::deliver_pcm(id, 48000, 1, bytes.to_vec()))
+}
+
 /// Callback from platform (called from ArkTS)
 ///
 /// # Parameters
@@ -1603,14 +1609,20 @@ pub fn check_web_permission_policy(
     webtag: String,
     native_view_token: String,
     origin: String,
+    microphone: bool,
 ) -> bool {
     #[cfg(feature = "webview")]
     {
-        webview_harmony::check_web_permission_policy(&webtag, &native_view_token, &origin)
+        webview_harmony::check_web_permission_policy(
+            &webtag,
+            &native_view_token,
+            &origin,
+            microphone,
+        )
     }
     #[cfg(not(feature = "webview"))]
     {
-        let _ = (webtag, native_view_token, origin);
+        let _ = (webtag, native_view_token, origin, microphone);
         false
     }
 }

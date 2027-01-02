@@ -456,7 +456,7 @@ export struct LingXiaWebView {
         }
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         if (!this.rules().embedMailbox || !token || !event.origin
-          || !checkWebPermissionPolicy(this.webTag, token, event.origin)) {
+          || !checkWebPermissionPolicy(this.webTag, token, event.origin, false)) {
           event.geolocation.invoke(event.origin ?? '', false, false);
           return;
         }
@@ -473,12 +473,13 @@ export struct LingXiaWebView {
         }
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         const origin = req.getOrigin() ?? '';
+        const capture = new WebCapture(req);
         if (!this.rules().embedMailbox || !token || !origin
-          || !checkWebPermissionPolicy(this.webTag, token, origin)) {
+          || !checkWebPermissionPolicy(this.webTag, token, origin, capture.microphone)) {
           req.deny();
           return;
         }
-        new WebCapture(req).grant();
+        capture.grant();
       })
       .onLoadIntercept((event) => {
         if (event && event.data) {

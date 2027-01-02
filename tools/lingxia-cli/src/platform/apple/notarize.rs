@@ -86,6 +86,7 @@ struct NotarizeConfig {
     developer_id: DeveloperIdMaterial,
     notary: NotaryMaterial,
     entitlements: Option<String>,
+    microphone: bool,
 }
 
 /// A temp file removed (best-effort) when dropped.
@@ -167,7 +168,8 @@ fn resolve_notary() -> Result<Option<NotaryMaterial>> {
 /// a Developer ID certificate AND notary credentials resolve. Otherwise this
 /// prints a short note and returns `Ok(())` without touching the app bundle
 /// (it stays ad-hoc signed) — it never errors in the ad-hoc case.
-pub fn maybe_sign_and_notarize(app_path: &Path) -> Result<()> {
+/// `microphone` signs in the entitlement the hardened runtime asks for to record.
+pub fn maybe_sign_and_notarize(app_path: &Path, microphone: bool) -> Result<()> {
     // Notarization always needs App Store Connect API creds; without them there
     // is nothing to do regardless of how the app would be signed.
     let Some(notary) = resolve_notary()? else {
@@ -189,6 +191,7 @@ pub fn maybe_sign_and_notarize(app_path: &Path) -> Result<()> {
             developer_id,
             notary,
             entitlements,
+            microphone,
         };
         return sign_and_notarize(app_path, &config);
     }
@@ -197,7 +200,13 @@ pub fn maybe_sign_and_notarize(app_path: &Path) -> Result<()> {
     // (the cert the .p12 would have been exported from). No import, no plaintext
     // .p12/password persisted — Keychain Access stays the source of truth.
     if let Some(identity) = find_login_keychain_identity() {
-        return sign_and_notarize_local(app_path, &identity, entitlements.as_deref(), &notary);
+        return sign_and_notarize_local(
+            app_path,
+            &identity,
+            entitlements.as_deref(),
+            microphone,
+            &notary,
+        );
     }
 
     println!(
@@ -231,6 +240,7 @@ fn sign_and_notarize(app_path: &Path, config: &NotarizeConfig) -> Result<()> {
             app_path,
             &identity,
             config.entitlements.as_deref(),
+            config.microphone,
             Some(&keychain.path),
         )?;
         println!("  {} codesigned (Developer ID)", "✓".green());
@@ -257,9 +267,10 @@ fn sign_and_notarize_local(
     app_path: &Path,
     identity: &str,
     entitlements: Option<&str>,
+    microphone: bool,
     notary: &NotaryMaterial,
 ) -> Result<()> {
-    codesign(app_path, identity, entitlements, None)?;
+    codesign(app_path, identity, entitlements, microphone, None)?;
     println!(
         "  {} codesigned (Developer ID, login keychain)",
         "✓".green()
@@ -476,8 +487,13 @@ fn parse_common_name(line: &str) -> Option<String> {
 /// The Developer ID signature's entitlements: what the build signed the app with, then
 /// `LINGXIA_APPLE_ENTITLEMENTS`, plus `allow-jit`. The GPU View's JIT runs only from `MAP_JIT`
 /// pages under the hardened runtime; without the entitlement it stays interpreted.
+/// The same runtime refuses the microphone without `audio-input`.
 /// `get-task-allow` (a debug build's) is dropped: notarization refuses it.
-fn signing_entitlements(built: Option<&[u8]>, extra: Option<plist::Value>) -> plist::Dictionary {
+fn signing_entitlements(
+    built: Option<&[u8]>,
+    extra: Option<plist::Value>,
+    microphone: bool,
+) -> plist::Dictionary {
     let mut merged = plist::Dictionary::new();
     let built = built
         .filter(|xml| !xml.is_empty())
@@ -494,6 +510,12 @@ fn signing_entitlements(built: Option<&[u8]>, extra: Option<plist::Value>) -> pl
         "com.apple.security.cs.allow-jit".to_owned(),
         plist::Value::Boolean(true),
     );
+    if microphone {
+        merged.insert(
+            "com.apple.security.device.audio-input".to_owned(),
+            plist::Value::Boolean(true),
+        );
+    }
     merged
 }
 
@@ -502,6 +524,7 @@ fn codesign(
     app_path: &Path,
     identity: &str,
     entitlements: Option<&str>,
+    microphone: bool,
     keychain: Option<&Path>,
 ) -> Result<()> {
     let mut cmd = Command::new("codesign");
@@ -529,6 +552,7 @@ fn codesign(
     let merged = signing_entitlements(
         built.status.success().then_some(built.stdout.as_slice()),
         extra,
+        microphone,
     );
     let entitlements_file =
         tempfile::NamedTempFile::new().context("Failed to create entitlements file")?;
@@ -720,7 +744,8 @@ mod tests {
             "com.apple.security.device.camera".to_owned(),
             plist::Value::Boolean(true),
         );
-        let merged = signing_entitlements(Some(built), Some(plist::Value::Dictionary(extra)));
+        let merged =
+            signing_entitlements(Some(built), Some(plist::Value::Dictionary(extra)), false);
         assert!(merged.contains_key("com.apple.developer.associated-domains"));
         assert!(merged.contains_key("com.apple.security.device.camera"));
         assert_eq!(
@@ -732,8 +757,17 @@ mod tests {
 
     #[test]
     fn an_app_without_entitlements_gets_allow_jit_alone() {
-        let merged = signing_entitlements(Some(b""), None);
+        let merged = signing_entitlements(Some(b""), None, false);
         assert_eq!(merged.len(), 1);
         assert!(merged.contains_key("com.apple.security.cs.allow-jit"));
+    }
+
+    #[test]
+    fn a_recording_app_is_signed_for_audio_input() {
+        let merged = signing_entitlements(None, None, true);
+        assert_eq!(
+            merged.get("com.apple.security.device.audio-input"),
+            Some(&plist::Value::Boolean(true))
+        );
     }
 }

@@ -77,14 +77,14 @@ export const DEVICE_API = [
   'systemSettings',
   'timeZone',
 ] as const;
-export const NETWORK_API = ['download', 'sse', 'status', 'upload', 'wifi'] as const;
+export const NETWORK_API = ['download', 'sse', 'status', 'upload', 'webSocket', 'wifi'] as const;
 export const WIFI_API = ['connect', 'current', 'list', 'onChange'] as const;
 export const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
 export const NAV_API = ['back', 'current', 'go', 'isPage', 'leaveApp', 'open', 'reset', 'surface'] as const;
 export const TERMINAL_API = ['open'] as const;
 export const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'open', 'openDeclared', 'restore'] as const;
 export const APP_DISPLAY_API = ['get', 'update'] as const;
-export const PERMISSION_API = ['get', 'request'] as const;
+export const PERMISSION_API = ['get', 'openSettings', 'request'] as const;
 export const SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
 export const TRAY_API = ['menu', 'onClick', 'update'] as const;
 export const TRAY_MENU_API = ['replace'] as const;
@@ -118,7 +118,7 @@ export const STORAGE_API = ['clear', 'delete', 'get', 'has', 'info', 'list', 'se
 export const APP_API = ['appearance', 'info', 'language', 'moreActions', 't', 'tabBar', 'update'] as const;
 export const APP_UPDATE_API = ['apply', 'onError', 'pending'] as const;
 export const MORE_ACTIONS_API = ['replace'] as const;
-export const AUDIO_API = ['createPlayer', 'loadSound', 'route'] as const;
+export const AUDIO_API = ['createPlayer', 'loadSound', 'record', 'route'] as const;
 export const AUDIO_ROUTE_API = LIVE_API;
 export const AUDIO_PLAYER_API = [
   'dispose',

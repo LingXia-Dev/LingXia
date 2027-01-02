@@ -39,6 +39,7 @@ pub(crate) enum LogicRoute {
     AppAutostartDisable,
     DevicePermission,
     DeviceRequestPermission,
+    DeviceOpenPermissionSettings,
     AppNotificationShow,
     AppNotificationCancel,
     AppNotificationCancelAll,
@@ -112,6 +113,7 @@ impl LogicRoute {
         Self::AppAutostartDisable,
         Self::DevicePermission,
         Self::DeviceRequestPermission,
+        Self::DeviceOpenPermissionSettings,
         Self::AppNotificationShow,
         Self::AppNotificationCancel,
         Self::AppNotificationCancelAll,
@@ -216,6 +218,7 @@ impl LogicRoute {
             | Self::AppDisplayLanguagePreferenceWatch => RouteAudience::ControlAppOrSurface,
             Self::DevicePermission
             | Self::DeviceRequestPermission
+            | Self::DeviceOpenPermissionSettings
             | Self::AppNotificationShow
             | Self::AppNotificationCancel
             | Self::AppNotificationCancelAll
@@ -283,6 +286,7 @@ impl LogicRoute {
             Self::AppAutostartDisable => "lx.control.autostart.disable",
             Self::DevicePermission => "lx.device.permission.get",
             Self::DeviceRequestPermission => "lx.device.permission.request",
+            Self::DeviceOpenPermissionSettings => "lx.device.permission.openSettings",
             Self::AppNotificationShow => "lx.host.notification.show",
             Self::AppNotificationCancel => "lx.host.notification.cancel",
             Self::AppNotificationCancelAll => "lx.host.notification.cancelAll",
@@ -827,7 +831,9 @@ mod tests {
             || route.name().starts_with("lx.host.banner.")
             || matches!(
                 route.name(),
-                "lx.device.permission.get" | "lx.device.permission.request"
+                "lx.device.permission.get"
+                    | "lx.device.permission.request"
+                    | "lx.device.permission.openSettings"
             )
     }
 
@@ -843,6 +849,7 @@ mod tests {
             [
                 "lx.device.permission.get",
                 "lx.device.permission.request",
+                "lx.device.permission.openSettings",
                 "lx.host.notification.show",
                 "lx.host.notification.cancel",
                 "lx.host.notification.cancelAll",

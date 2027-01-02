@@ -130,6 +130,9 @@ pub enum Call {
         url: String,
         target: OpenUrlTarget,
     },
+    AudioSend {
+        command: String,
+    },
     Other {
         method: &'static str,
     },
@@ -157,6 +160,7 @@ impl Call {
             Self::SetHostColorMode { .. } => "set_host_color_mode",
             Self::LiftLaunchFace(_) => "lift_launch_face",
             Self::OpenUrl { .. } => "open_url",
+            Self::AudioSend { .. } => "audio_send",
             Self::Other { method } => method,
         }
     }
@@ -334,6 +338,7 @@ impl FakePlatform {
                 location: true,
                 camera: true,
                 photos: true,
+                microphone: true,
             },
             pickers: PickerCapabilities {
                 directory: true,
@@ -410,6 +415,7 @@ impl FakePlatform {
                 location: true,
                 camera: true,
                 photos: true,
+                microphone: true,
             },
             pickers: PickerCapabilities {
                 directory: false,
@@ -740,8 +746,10 @@ impl NativeAudio for FakePlatform {
         self.other("audio_attach")
     }
 
-    fn audio_send(&self, _command_json: &str) -> Result<(), Error> {
-        self.other("audio_send")
+    fn audio_send(&self, command_json: &str) -> Result<(), Error> {
+        self.record(Call::AudioSend {
+            command: command_json.to_string(),
+        })
     }
 }
 
@@ -1579,6 +1587,10 @@ impl Permissions for FakePlatform {
     async fn request_permission(&self, _kind: PermissionKind) -> Result<PermissionState, Error> {
         self.other("request_permission")?;
         Ok(PermissionState::Granted)
+    }
+
+    async fn open_permission_settings(&self, _name: &'static str) -> Result<(), Error> {
+        self.other("open_permission_settings")
     }
 }
 

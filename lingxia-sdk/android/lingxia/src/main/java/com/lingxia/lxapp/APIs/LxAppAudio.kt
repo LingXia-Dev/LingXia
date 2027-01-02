@@ -90,6 +90,11 @@ internal object LxAppAudio {
         }
     }
 
+    /** Takes the audio from other apps for a recording; false when they keep it. */
+    fun beginRecording(): Boolean = session.beginRecording()
+
+    fun endRecording() = session.endRecording()
+
     private fun emit(event: JSONObject) {
         val id = callbackId
         if (id == 0L) return
@@ -104,6 +109,8 @@ internal object LxAppAudio {
         val op = command.getString("op")
         val id = command.optLong("id")
         when (op) {
+            "record.start" -> Microphone.start(id)
+            "record.stop" -> Microphone.stop(id)
             "player.create" -> {
                 val context = context() ?: return
                 players[id]?.release()
@@ -487,7 +494,9 @@ internal object LxAppAudio {
         private var lastOutput: String? = null
         private var noisyAt = 0L
         private var wantsEarpiece = false
-        private val releaseAfterRegain = Runnable { if (wantsFocus == null && !transientLoss) abandonFocus() }
+        private var recording = false
+        private val releaseAfterRegain =
+            Runnable { if (wantsFocus == null && !transientLoss && !recording) abandonFocus() }
 
         private fun audio(): AudioManager? =
             context()?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -502,15 +511,38 @@ internal object LxAppAudio {
                 else -> null
             }
             wantsFocus = gain
-            if (gain != this.focus) {
+            // A recording holds the focus until it ends.
+            if (!recording && gain != this.focus) {
                 // Keep a transiently lost request alive so the regain can end the interruption.
                 if (gain != null || !transientLoss) {
                     abandonFocus()
-                    if (gain != null) requestFocus(gain)
+                    if (gain != null) requestPlayback(gain)
                 }
             }
             if (routeChanged) emitRoute("override", lost = false)
             setProximity(active && proximity)
+        }
+
+        fun beginRecording(): Boolean {
+            main.removeCallbacks(releaseAfterRegain)
+            recording = true
+            abandonFocus()
+            return requestFocus("record")
+        }
+
+        fun endRecording() {
+            if (!recording) return
+            recording = false
+            // A transiently lost request stays: its regain ends the players' interruption.
+            if (transientLoss) return
+            abandonFocus()
+            wantsFocus?.let { requestPlayback(it) }
+        }
+
+        private fun requestPlayback(gain: String) {
+            if (requestFocus(gain)) return
+            val audio = audio() ?: return
+            emitInterruption("began", lossReason(audio), shouldResume = false)
         }
 
         /** Earpiece applies only on the built-in route: external outputs win. True when it changed. */
@@ -523,10 +555,14 @@ internal object LxAppAudio {
             return true
         }
 
-        private fun requestFocus(gain: String) {
-            val audio = audio() ?: return
-            val gainType = if (gain == "exclusive") AudioManager.AUDIOFOCUS_GAIN
-            else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+        private fun requestFocus(gain: String): Boolean {
+            // Without an audio service there is nobody to refuse it.
+            val audio = audio() ?: return true
+            val gainType = when (gain) {
+                "exclusive" -> AudioManager.AUDIOFOCUS_GAIN
+                "record" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                else -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            }
             val usage = if (earpiece) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
             val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val request = AudioFocusRequest.Builder(gainType)
@@ -539,11 +575,9 @@ internal object LxAppAudio {
                 @Suppress("DEPRECATION")
                 audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, gainType)
             }
-            focus = gain
-            if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                focus = null
-                emitInterruption("began", lossReason(audio), shouldResume = false)
-            }
+            val granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            focus = if (granted) gain else null
+            return granted
         }
 
         private fun abandonFocus() {
@@ -572,16 +606,23 @@ internal object LxAppAudio {
                     transientLoss = false
                     abandonFocus()
                     emitInterruption("began", lossReason(audio), shouldResume = false)
+                    // After the event: the recording it ends must not give players back early.
+                    if (recording) Microphone.interrupt()
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     transientLoss = true
                     emitInterruption("began", lossReason(audio), shouldResume = false)
+                    if (recording) Microphone.interrupt()
                 }
                 AudioManager.AUDIOFOCUS_GAIN -> if (transientLoss) {
                     transientLoss = false
                     emitInterruption("ended", "otherApp", shouldResume = true)
+                    val wanted = wantsFocus
                     // The resume's session command arrives later; give it time before letting go.
-                    if (wantsFocus == null) {
+                    if (wanted != null && !recording && wanted != focus) {
+                        abandonFocus()
+                        requestPlayback(wanted)
+                    } else if (wanted == null) {
                         main.removeCallbacks(releaseAfterRegain)
                         main.postDelayed(releaseAfterRegain, REGAIN_GRACE_MS)
                     }

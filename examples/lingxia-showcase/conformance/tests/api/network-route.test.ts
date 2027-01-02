@@ -382,3 +382,20 @@ test("post a JSON body to lx.network.sse, and fail at once on an error status", 
   // An error status is never retried, even on a GET.
   expect((await refused.calls()).length).toBe(1);
 });
+
+test('a pre-aborted lx.network.webSocket never opens a resource', {
+  id: 'LOGIC-SOCKET-ABORT-001',
+  covers: ['lx.network.webSocket'],
+  app: SHOWCASE_APP_ID,
+}, async t => {
+  const { app } = bindFixture(t, 'LOGIC-SOCKET-ABORT-001');
+  const code = await app.logic.eval(async ({ lx }) => {
+    const controller = new AbortController();
+    controller.abort();
+    return lx.network.webSocket('wss://example.com', { signal: controller.signal }).then(
+      () => 'unexpected success',
+      (error: unknown) => (error as { code: string }).code,
+    );
+  });
+  expect(code).toBe('E_ABORT');
+});

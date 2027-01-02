@@ -46,6 +46,9 @@ pub(crate) struct ProfileRules {
     /// Windows). Android and Harmony grant only through the embed mailbox's owner, but for the
     /// browser, which asks the person.
     pub(crate) denies_permissions: bool,
+    /// Camera and microphone are denied without asking (Apple, Windows; Android and Harmony
+    /// never grant them here): a page captures through its lxapp's `lx`, where its grants hold.
+    pub(crate) denies_capture: bool,
     /// A new window may open with no creator handler registered.
     pub(crate) new_windows_without_handler: bool,
     /// A script may ask for a new window by itself. Otherwise only right after the person acted.
@@ -116,6 +119,7 @@ impl SecurityProfile {
                 js_dialogs: false,
                 element_fullscreen: false,
                 denies_permissions: false,
+                denies_capture: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -146,6 +150,7 @@ impl SecurityProfile {
                 js_dialogs: true,
                 element_fullscreen: true,
                 denies_permissions: false,
+                denies_capture: false,
                 new_windows_without_handler: true,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -176,6 +181,7 @@ impl SecurityProfile {
                 js_dialogs: false,
                 element_fullscreen: false,
                 denies_permissions: false,
+                denies_capture: false,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: false,
@@ -206,6 +212,7 @@ impl SecurityProfile {
                 js_dialogs: true,
                 element_fullscreen: false,
                 denies_permissions: true,
+                denies_capture: false,
                 new_windows_without_handler: false,
                 scripted_windows: false,
                 new_window_https_upgrade: false,
@@ -310,6 +317,7 @@ mod tests {
                 js_dialogs: false,
                 element_fullscreen: false,
                 denies_permissions: false,
+                denies_capture: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -347,6 +355,7 @@ mod tests {
                 js_dialogs: true,
                 element_fullscreen: true,
                 denies_permissions: false,
+                denies_capture: false,
                 new_windows_without_handler: true,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -384,6 +393,7 @@ mod tests {
                 js_dialogs: false,
                 element_fullscreen: false,
                 denies_permissions: false,
+                denies_capture: false,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: false,
@@ -414,6 +424,7 @@ mod tests {
                 embed_mailbox: false,
                 js_dialogs: true,
                 denies_permissions: true,
+                denies_capture: false,
                 judges_frames: true,
                 scripted_windows: false,
                 clears_shared_data: true,
@@ -494,6 +505,7 @@ mod tests {
                 "browser_user_agent",
                 "clears_shared_data",
                 "default_lx_scheme",
+                "denies_capture",
                 "denies_permissions",
                 "downloads",
                 "element_fullscreen",

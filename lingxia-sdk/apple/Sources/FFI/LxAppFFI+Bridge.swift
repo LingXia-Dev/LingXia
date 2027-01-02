@@ -676,6 +676,12 @@ extension LxApp {
             case .notDetermined: return "default"
             default: return "denied"
             }
+        case "microphone":
+            switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case .authorized: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
         case "photos":
             let status: PHAuthorizationStatus
             if #available(iOS 14, macOS 11, *) {
@@ -716,7 +722,7 @@ extension LxApp {
             guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
                 PermissionManager.ensureCameraAccess(for: .camera, completion: done)
             }) else { return "timeout" }
-            return ok ? "granted" : "denied"
+            return ok ? "granted" : devicePermission(name: name)
             #else
             let status = AVCaptureDevice.authorizationStatus(for: .video)
             if status == .authorized { return "granted" }
@@ -724,6 +730,28 @@ extension LxApp {
             let sem = DispatchSemaphore(value: 0)
             let box = PermBox()
             AVCaptureDevice.requestAccess(for: .video) { ok in
+                box.granted = ok
+                sem.signal()
+            }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            return box.granted ? "granted" : "denied"
+            #endif
+        case "microphone":
+            guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
+                return "error:missing NSMicrophoneUsageDescription in Info.plist"
+            }
+            #if os(iOS)
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+                PermissionManager.ensureMicrophoneAccess(for: .microphone, completion: done)
+            }) else { return "timeout" }
+            return ok ? "granted" : devicePermission(name: name)
+            #else
+            let status = AVCaptureDevice.authorizationStatus(for: .audio)
+            if status == .authorized { return "granted" }
+            if status != .notDetermined { return "denied" }
+            let sem = DispatchSemaphore(value: 0)
+            let box = PermBox()
+            AVCaptureDevice.requestAccess(for: .audio) { ok in
                 box.granted = ok
                 sem.signal()
             }
@@ -738,7 +766,7 @@ extension LxApp {
             guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
                 PermissionManager.ensurePhotoLibraryAccess(completion: done)
             }) else { return "timeout" }
-            return ok ? "granted" : "denied"
+            return ok ? "granted" : devicePermission(name: name)
             #else
             let current: PHAuthorizationStatus
             if #available(iOS 14, macOS 11, *) {
@@ -769,7 +797,7 @@ extension LxApp {
             guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
                 PermissionManager.ensureLocationWhenInUseAccess(for: .location, completion: done)
             }) else { return "timeout" }
-            return ok ? "granted" : "denied"
+            return ok ? "granted" : devicePermission(name: name)
             #elseif os(macOS)
             let sem = DispatchSemaphore(value: 0)
             let box = PermBox()
@@ -787,6 +815,31 @@ extension LxApp {
         default:
             return "denied"
         }
+    }
+
+    /// The system page where the person changes `name`: this app's own on iOS, the privacy pane on macOS.
+    nonisolated static func openPermissionSettings(name: RustStr) -> Bool {
+        let name = name.toString()
+        #if os(iOS)
+        var address = UIApplication.openSettingsURLString
+        if name == "notifications", #available(iOS 16.0, *) {
+            address = UIApplication.openNotificationSettingsURLString
+        }
+        guard let url = URL(string: address) else { return false }
+        return PermissionGates.blocking(timeout: .now() + 10, { done in
+            UIApplication.shared.open(url) { done($0) }
+        }) ?? false
+        #else
+        let pane = switch name {
+        case "microphone": "com.apple.preference.security?Privacy_Microphone"
+        case "camera": "com.apple.preference.security?Privacy_Camera"
+        case "photos": "com.apple.preference.security?Privacy_Photos"
+        case "location": "com.apple.preference.security?Privacy_LocationServices"
+        default: "com.apple.preference.notifications"
+        }
+        guard let url = URL(string: "x-apple.systempreferences:\(pane)") else { return false }
+        return NSWorkspace.shared.open(url)
+        #endif
     }
 
     /// Runs the host permission gate and the add-only Photos prompt; blocks a

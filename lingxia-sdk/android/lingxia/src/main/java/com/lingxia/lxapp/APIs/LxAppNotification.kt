@@ -19,6 +19,7 @@ import androidx.core.util.readText
 import androidx.core.util.writeText
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NotificationChannels
+import com.lingxia.app.PermissionGates
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.PermissionFeature
 import com.lingxia.lxapp.APIs.media.photosNeedNoPermission
@@ -112,6 +113,7 @@ internal object LxAppNotification {
             android.Manifest.permission.ACCESS_COARSE_LOCATION
         )
         "camera" -> PermissionFeature.CAMERA to arrayOf(android.Manifest.permission.CAMERA)
+        "microphone" -> PermissionFeature.MICROPHONE to arrayOf(android.Manifest.permission.RECORD_AUDIO)
         "photos" -> PermissionFeature.MEDIA_LIBRARY to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
                 android.Manifest.permission.READ_MEDIA_IMAGES,
@@ -145,9 +147,11 @@ internal object LxAppNotification {
     fun devicePermission(name: String): String {
         val context = appContext() ?: return "denied"
         val (_, perms) = devicePermissionSpec(name) ?: return "denied"
-        if (hasDevicePermission(context, name, perms)) return "granted"
-        val asked = prefs(context).getBoolean("perm_asked_$name", false)
-        if (!asked) return "default"
+        if (hasDevicePermission(context, name, perms)) {
+            perms.forEach { PermissionGates.markBlocked(context, it, false) }
+            return "granted"
+        }
+        if (perms.none { PermissionGates.blocked(context, it) }) return "default"
         val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
         if (activity != null && perms.any {
                 androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
@@ -158,30 +162,43 @@ internal object LxAppNotification {
         return "denied"
     }
 
-    /** `granted` / `denied`; empty when the prompt was left unanswered. */
+    /** As [devicePermission] after the prompt; empty when it was left unanswered. */
     @JvmStatic
     fun deviceRequestPermission(name: String): String {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             return "denied"
         }
-        val context = appContext() ?: return "denied"
         val (feature, perms) = devicePermissionSpec(name) ?: return "denied"
-        if (hasDevicePermission(context, name, perms)) return "granted"
+        if (devicePermission(name) == "granted") return "granted"
         val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
             ?: return "denied"
         if (activity.isFinishing || activity.isDestroyed) return "denied"
         val latch = CountDownLatch(1)
-        var granted = false
-        PermissionManager.ensurePermissions(activity, feature, perms) { ok ->
-            granted = ok
-            latch.countDown()
-        }
+        PermissionManager.ensurePermissions(activity, feature, perms) { latch.countDown() }
         if (!latch.await(PROMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
             lastError = "$name permission prompt was not answered"
             return ""
         }
-        prefs(context).edit().putBoolean("perm_asked_$name", true).apply()
-        return if (granted || hasDevicePermission(context, name, perms)) "granted" else "denied"
+        return devicePermission(name)
+    }
+
+    /** The system page where the person changes [name]: this app's details, or its notifications. */
+    @JvmStatic
+    fun openPermissionSettings(name: String): Boolean {
+        val context = appContext() ?: return false
+        val details = Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", context.packageName, null)
+        )
+        val intent = if (name == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            details
+        }
+        return runCatching {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
     }
 
     /** `posted` / `scheduled` / `suppressed`; empty on failure. */

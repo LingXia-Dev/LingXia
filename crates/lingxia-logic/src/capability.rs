@@ -45,11 +45,13 @@ enum Predicate {
     PermissionLocation,
     PermissionCamera,
     PermissionPhotos,
+    PermissionMicrophone,
     PickDirectory,
     PickCamera,
     SaveToLibrary,
     Automation,
     Audio,
+    AudioRecord,
     AudioEarpiece,
     AudioProximity,
     AppSheet,
@@ -123,6 +125,13 @@ impl JSContextService for FeatureSnapshot {
             app.remove_logic_feature_snapshot(&self.context_id);
         }
     }
+}
+
+/// Whether the host lets `app` record. Its registry grant is settled before its Logic starts.
+fn records(app: &LxApp) -> bool {
+    let granted = lxapp::LxAppSecurityPrivilege::new("microphone")
+        .is_ok_and(|microphone| app.is_granted_security_privilege(&microphone));
+    lingxia_host_config::capability::audio_record(&app.appid, granted)
 }
 
 /// Called before namespace injection and before any product Logic runs.
@@ -203,12 +212,14 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
             Predicate::PermissionLocation => caps.permissions.location,
             Predicate::PermissionCamera => caps.permissions.camera,
             Predicate::PermissionPhotos => caps.permissions.photos,
+            Predicate::PermissionMicrophone => caps.permissions.microphone && records(&app),
             Predicate::PickDirectory => caps.pickers.directory,
             Predicate::PickCamera => caps.pickers.camera,
             Predicate::SaveToLibrary => handheld.is_some_and(|h| h.save_to_photo_library),
             Predicate::AppSheet => lxapp::host_class::presents_sheets(),
             Predicate::Automation => lingxia_host_config::capability::build::automation(),
             Predicate::Audio => audio.is_some(),
+            Predicate::AudioRecord => records(&app),
             Predicate::AudioEarpiece => audio.is_some_and(|caps| caps.earpiece),
             Predicate::AudioProximity => audio.is_some_and(|caps| caps.proximity),
         }

@@ -407,7 +407,10 @@ impl Player {
 
 fn interrupted(reason: InterruptionReason) -> AudioError {
     AudioError::new(
-        AudioErrorCode::Interrupted,
+        match reason {
+            InterruptionReason::AppHidden => AudioErrorCode::Hidden,
+            _ => AudioErrorCode::Interrupted,
+        },
         format!("interrupted: {}", reason.as_str()),
     )
 }
@@ -448,6 +451,8 @@ pub struct Coordinator {
     route: Route,
     route_shared: Arc<Mutex<Route>>,
     proximity_near: bool,
+    /// A recording silences playback; true once the OS interrupted it too.
+    recording: Option<bool>,
     session: SessionSpec,
     owners: HashMap<OwnerId, Owner>,
     shutdown_owners: HashSet<OwnerId>,
@@ -473,6 +478,7 @@ impl Coordinator {
             route,
             route_shared,
             proximity_near: false,
+            recording: None,
             session: SessionSpec::INACTIVE,
             owners: HashMap::new(),
             shutdown_owners: HashSet::new(),
@@ -1592,7 +1598,19 @@ impl Coordinator {
                 phase,
                 reason,
                 should_resume,
-            } => self.on_interruption(phase, reason, should_resume),
+            } => {
+                // An OS interruption that ends first leaves playback to the recording's end.
+                if let Some(interrupted) = &mut self.recording {
+                    *interrupted = phase == InterruptionPhase::Began;
+                }
+                if self.recording != Some(false) {
+                    self.on_interruption(phase, reason, should_resume);
+                }
+            }
+            NativeEvent::Recording {
+                active,
+                should_resume,
+            } => self.on_recording(active, should_resume),
             NativeEvent::Proximity { near } => self.on_proximity(near),
             NativeEvent::Video {
                 component_id,
@@ -1933,6 +1951,19 @@ impl Coordinator {
             player.snap().route = change.route.clone();
         }
         self.broadcast(HostEvent::Route(change));
+    }
+
+    /// Playback waits for the recording, or for the OS when it interrupted the recording too.
+    fn on_recording(&mut self, active: bool, should_resume: bool) {
+        let phase = if active {
+            self.recording = Some(false);
+            InterruptionPhase::Began
+        } else if self.recording.take() == Some(false) {
+            InterruptionPhase::Ended
+        } else {
+            return;
+        };
+        self.on_interruption(phase, InterruptionReason::Recording, should_resume);
     }
 
     fn on_interruption(

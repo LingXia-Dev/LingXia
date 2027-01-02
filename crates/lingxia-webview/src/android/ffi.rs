@@ -1394,6 +1394,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_checkWebPermissio
     session_id: jlong,
     native_view_id: jlong,
     origin: JString,
+    microphone: jboolean,
 ) -> jboolean {
     env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
         let appid: String = appid.try_to_string(env)?;
@@ -1405,7 +1406,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_checkWebPermissio
         };
         let webtag = WebTag::new(&appid, &path, session_id);
         if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
-            return Ok(webview.check_permission_origin(&origin, None));
+            return Ok(webview.check_permission_origin(&origin, None, microphone));
         }
         Ok(false)
     })

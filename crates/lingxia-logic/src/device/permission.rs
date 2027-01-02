@@ -1,4 +1,4 @@
-//! `lx.device.permission.get(name)` and `lx.device.permission.request(name)`.
+//! `lx.device.permission`: read a permission, ask for it, open where the person changes it.
 
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
@@ -9,16 +9,20 @@ use rong::{HostError, JSContext, JSObject, JSResult};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-const NAMES: [&str; 4] = ["location", "camera", "photos", "notifications"];
+const NAMES: [&str; 5] = [
+    "location",
+    "camera",
+    "photos",
+    "microphone",
+    "notifications",
+];
 
-fn checked(name: &str) -> JSResult<&str> {
-    if NAMES.contains(&name) {
-        Ok(name)
-    } else {
-        Err(js_invalid_parameter_error(format!(
-            "unknown permission '{name}' (expected location, camera, photos or notifications)"
-        )))
-    }
+fn checked(name: &str) -> JSResult<&'static str> {
+    NAMES.iter().find(|known| **known == name).copied().ok_or_else(|| {
+        js_invalid_parameter_error(format!(
+            "unknown permission '{name}' (expected location, camera, photos, microphone or notifications)"
+        ))
+    })
 }
 
 fn feature_key(name: &str) -> &'static str {
@@ -26,11 +30,12 @@ fn feature_key(name: &str) -> &'static str {
         "location" => "device.permission.location",
         "camera" => "device.permission.camera",
         "photos" => "device.permission.photos",
+        "microphone" => "device.permission.microphone",
         _ => "host.notification",
     }
 }
 
-/// `checked` admits only the three device names besides notifications.
+/// `checked` admits only the device names besides notifications.
 fn kind(name: &str) -> PermissionKind {
     PermissionKind::parse(name).expect("a checked device permission name")
 }
@@ -104,6 +109,7 @@ mod guest_prompt {
 /// @supports device.permission.location
 /// @supports device.permission.camera
 /// @supports device.permission.photos
+/// @supports device.permission.microphone
 /// @supports host.notification
 /// @throws {E_INVALID_ARG} A name outside `PermissionName`.
 /// @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
@@ -120,15 +126,15 @@ async fn permission(ctx: JSContext, name: String) -> JSResult<String> {
     }
 }
 
-/// Ask for a permission. Prompts where the OS has a prompt and the person has
-/// not answered; otherwise resolves the current setting. Resolves `'prompt'`
-/// when the system lets the person leave the prompt unanswered; where the
-/// system prompt cannot be dismissed, the call waits for an answer.
+/// Ask for a permission: prompts if the person has not answered yet, else
+/// resolves the current setting; `'prompt'` when the system would ask again, as after a prompt
+/// left unanswered or, on Android, a first refusal.
 ///
 /// @permission notifications
 /// @supports device.permission.location
 /// @supports device.permission.camera
 /// @supports device.permission.photos
+/// @supports device.permission.microphone
 /// @supports host.notification
 /// @throws {E_INVALID_ARG} A name outside `PermissionName`.
 /// @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.
@@ -153,6 +159,36 @@ async fn request_permission(ctx: JSContext, name: String) -> JSResult<String> {
             Ok(state.as_str().to_string())
         }
     }
+}
+
+/// Open the system settings where the person changes a permission they denied: this app's own page
+/// on phones, the privacy pane on desktops, also where `get` cannot read the permission. Resolves
+/// once it opens. Call it from a button the person presses, never as they refuse; `get` again in
+/// the page's `onShow`.
+///
+/// @example
+/// ```ts
+/// const actions = {
+///   openSettings: () => lx.device.permission.openSettings('microphone'),
+/// };
+/// ```
+/// @throws {E_INVALID_ARG} A name outside `PermissionName`.
+/// @throws {E_INVALID_STATE} A guest lxapp calls while it is hidden: `reason` `'appHidden'`.
+async fn open_settings(ctx: JSContext, name: String) -> JSResult<()> {
+    let name = checked(&name)?;
+    let invocation = authorization::require(&ctx, LogicRoute::DeviceOpenPermissionSettings)?;
+    let app = invocation.lxapp();
+    if AttentionScope::of(&invocation).owner().is_some() && !app.is_shown() {
+        return Err(crate::i18n::js_state_error(
+            "appHidden",
+            "lx.device.permission.openSettings: the lxapp is hidden",
+        ));
+    }
+    let runtime = app.platform.clone();
+    runtime
+        .open_permission_settings(name)
+        .await
+        .map_err(js_error)
 }
 
 /// Read and ask for the device permissions an lxapp needs.
@@ -183,5 +219,9 @@ rong::js_api! {
             ts_params = "name: PermissionName",
             ts_return = "Promise<PermissionState>"
         ) = request_permission;
+        fn openSettings(
+            ts_params = "name: PermissionName",
+            ts_return = "Promise<void>"
+        ) = open_settings;
     }
 }

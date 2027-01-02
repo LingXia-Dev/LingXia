@@ -1540,7 +1540,8 @@ public class LingXiaWebView extends WebView {
                     getCurrentPath() != null ? getCurrentPath() : "",
                     getSessionId(),
                     getNativeViewId(),
-                    origin
+                    origin,
+                    false
             );
         } catch (Throwable t) {
             Log.w(TAG, "Failed to check geolocation policy", t);
@@ -1589,7 +1590,9 @@ public class LingXiaWebView extends WebView {
                     getCurrentPath() != null ? getCurrentPath() : "",
                     getSessionId(),
                     getNativeViewId(),
-                    origin
+                    origin,
+                    java.util.Arrays.asList(request.getResources())
+                            .contains(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE)
             );
         } catch (Throwable t) {
             Log.w(TAG, "Failed to check media permission policy", t);
@@ -2309,7 +2312,7 @@ public class LingXiaWebView extends WebView {
     native void onJsDialogClosed(String appId, String path, long sessionId, long nativeViewId);
     native void onEmbedMessage(String appId, String path, long sessionId, long nativeViewId, String origin, String wire);
     native void onWebFullscreenChanged(String appId, String path, long sessionId, long nativeViewId, boolean fullscreen);
-    native boolean checkWebPermissionPolicy(String appId, String path, long sessionId, long nativeViewId, String origin);
+    native boolean checkWebPermissionPolicy(String appId, String path, long sessionId, long nativeViewId, String origin, boolean microphone);
     native void onFileChooserRequested(
         String appId,
         String path,

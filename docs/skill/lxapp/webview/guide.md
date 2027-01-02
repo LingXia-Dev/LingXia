@@ -32,6 +32,9 @@ use `run()`'s outcome, not `save.status`), and the resource hooks also take a na
 Catalogue text: `useText` ([i18n](../i18n.md)).
 Errors are `{ code, message }`.
 
+A page gets no camera or microphone from the browser (`getUserMedia` is refused): capture in Logic
+with `lx.pick.media` or [`lx.audio.record`](../audio.md#voice-recording).
+
 `data` is deeply read-only. In a dev session a write throws.
 Keep what the user edits as View state and submit it with an action; Logic's
 `page.update` brings the result back:

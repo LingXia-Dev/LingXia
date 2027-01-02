@@ -6290,5 +6290,261 @@
   "lab.glass.part": {
     "defaultMessage": "Part",
     "description": "Button that parts two joined glass buttons."
+  },
+  "record.title": {
+    "defaultMessage": "Speech Lab",
+    "description": "Voice recording demo, title."
+  },
+  "record.detail": {
+    "defaultMessage": "Offline TinyASR, cloud transcription and recording",
+    "description": "Voice recording demo, detail."
+  },
+  "record.seconds": {
+    "defaultMessage": "{time} <unit>s</unit>",
+    "description": "Large elapsed time of the recording. time = seconds with one decimal; unit draws smaller."
+  },
+  "record.ready": {
+    "defaultMessage": "Ready",
+    "description": "Recorder status: nothing recorded yet and recording can start."
+  },
+  "record.recording": {
+    "defaultMessage": "Recording",
+    "description": "Recorder status: the microphone is on."
+  },
+  "record.saved": {
+    "defaultMessage": "Saved · {kb, number} KB · {khz, number} kHz",
+    "description": "Recorder status after a recording. kb = WAV file size in KiB; khz = sample rate."
+  },
+  "record.start": {
+    "defaultMessage": "Start recording",
+    "description": "Voice recording demo, start."
+  },
+  "record.opening": {
+    "defaultMessage": "Opening microphone…",
+    "description": "Voice recording demo, opening."
+  },
+  "record.clip": {
+    "defaultMessage": "Recording",
+    "description": "Name of the recorded clip in its player."
+  },
+  "record.unavailable": {
+    "defaultMessage": "Recording isn't available here",
+    "description": "Recorder status: this host has no microphone recording."
+  },
+  "record.deniedTitle": {
+    "defaultMessage": "Microphone access is off",
+    "description": "Title of the notice after microphone permission is refused."
+  },
+  "record.denied": {
+    "defaultMessage": "Allow microphone access in system settings to record.",
+    "description": "What to do after microphone permission is refused."
+  },
+  "record.openSettings": {
+    "defaultMessage": "Open settings",
+    "description": "Button that opens the system settings for the microphone permission."
+  },
+  "record.failedTitle": {
+    "defaultMessage": "Recording failed",
+    "description": "Title of the notice after a recording fails."
+  },
+  "record.failed": {
+    "defaultMessage": "Check the microphone and try again.",
+    "description": "What to do after a recording fails."
+  },
+  "record.rate": {
+    "defaultMessage": "Sample rate",
+    "description": "Voice recording demo, rate."
+  },
+  "record.local": {
+    "defaultMessage": "Local only",
+    "description": "Settings summary of the plain recorder with no test server set."
+  },
+  "speech.source": {
+    "defaultMessage": "Recognition",
+    "description": "Speech Lab, source."
+  },
+  "speech.local": {
+    "defaultMessage": "On device",
+    "description": "Speech Lab, local."
+  },
+  "speech.cloud": {
+    "defaultMessage": "Cloud",
+    "description": "Speech Lab, cloud."
+  },
+  "speech.recorder": {
+    "defaultMessage": "Recorder",
+    "description": "Mode that only records and plays back."
+  },
+  "speech.privacy": {
+    "defaultMessage": "Speech stays on this device. Download a language once to transcribe offline.",
+    "description": "Speech Lab, privacy."
+  },
+  "speech.language": {
+    "defaultMessage": "Language",
+    "description": "Speech Lab, language."
+  },
+  "speech.settings": {
+    "defaultMessage": "Recording settings",
+    "description": "Title of the settings sheet."
+  },
+  "speech.settingsFor": {
+    "defaultMessage": "Recording settings: {summary}",
+    "description": "Accessible name of the button that shows the current settings and opens the sheet. summary = e.g. TinyASR · English · Live."
+  },
+  "speech.level": {
+    "defaultMessage": "Microphone level",
+    "description": "Accessible name of the waveform."
+  },
+  "speech.modelTitle": {
+    "defaultMessage": "Transcribe offline",
+    "description": "Heading of the card that offers the language model download."
+  },
+  "speech.model": {
+    "defaultMessage": "{language} model",
+    "description": "Row naming the offline model. language = the language's own name."
+  },
+  "speech.modelReady": {
+    "defaultMessage": "Ready to use offline",
+    "description": "State of an installed language model."
+  },
+  "speech.downloading": {
+    "defaultMessage": "Downloading model",
+    "description": "Label of the download's progress bar."
+  },
+  "speech.install": {
+    "defaultMessage": "Download model · {mb} MiB",
+    "description": "Button that downloads the language model. mb = download size."
+  },
+  "speech.remove": {
+    "defaultMessage": "Remove {language} model",
+    "description": "Destructive row in the settings sheet. language = the language's own name."
+  },
+  "speech.removeTitle": {
+    "defaultMessage": "Remove the {language} model?",
+    "description": "Question before an offline model is deleted. language = the language's own name."
+  },
+  "speech.removeDetail": {
+    "defaultMessage": "Offline transcription stops for {language} until the model is downloaded again.",
+    "description": "What removing the model means. language = every language that shares the model, separated by commas."
+  },
+  "speech.removeConfirm": {
+    "defaultMessage": "Remove model",
+    "description": "Button that confirms deleting the offline model."
+  },
+  "speech.modelErrorTitle": {
+    "defaultMessage": "Model unavailable",
+    "description": "Title of the notice after a model check, download or removal fails."
+  },
+  "speech.modelError": {
+    "defaultMessage": "Check connectivity and free space, then retry.",
+    "description": "What to do after a model check, download or removal fails."
+  },
+  "speech.provider": {
+    "defaultMessage": "Provider",
+    "description": "Speech Lab, provider."
+  },
+  "speech.fileOnly": {
+    "defaultMessage": "{provider} transcribes finished recordings only.",
+    "description": "Under the provider choice, when the provider has no live mode."
+  },
+  "speech.shared": {
+    "defaultMessage": "Audio is sent to {provider}. Charges may apply.",
+    "description": "Always shown above the recorder in cloud mode, before anything is recorded."
+  },
+  "speech.notice": {
+    "defaultMessage": "Recording or sending a clip shares audio with the selected provider and may incur charges. Qwen needs a key for the DashScope Beijing region.",
+    "description": "In the cloud settings, under the API key field."
+  },
+  "speech.keyTitle": {
+    "defaultMessage": "Use your own API key",
+    "description": "Heading of the card shown in cloud mode until an API key is entered."
+  },
+  "speech.keyDetail": {
+    "defaultMessage": "Your key and audio go directly to the selected provider. LingXia does not collect or store your key.",
+    "description": "Under the heading that asks for an API key."
+  },
+  "speech.key": {
+    "defaultMessage": "Enter API key",
+    "description": "Button that opens the settings sheet at the API key field."
+  },
+  "speech.code": {
+    "defaultMessage": "{provider} API key",
+    "description": "Label of the API key field. provider = OpenAI, Qwen or DeepSeek."
+  },
+  "speech.codeHint": {
+    "defaultMessage": "LingXia does not collect or store your key. Switching providers or leaving Cloud clears it.",
+    "description": "Help under the API key field."
+  },
+  "speech.mode": {
+    "defaultMessage": "When to transcribe",
+    "description": "Speech Lab, mode."
+  },
+  "speech.live": {
+    "defaultMessage": "Live",
+    "description": "Speech Lab, live."
+  },
+  "speech.file": {
+    "defaultMessage": "After recording",
+    "description": "Speech Lab, file."
+  },
+  "speech.transcript": {
+    "defaultMessage": "Transcript",
+    "description": "Heading of the transcript card before it has a result."
+  },
+  "speech.hintLive": {
+    "defaultMessage": "Your words appear here as you speak.",
+    "description": "Empty transcript, when speech is transcribed live."
+  },
+  "speech.hintFile": {
+    "defaultMessage": "Your words appear here after you stop.",
+    "description": "Empty transcript, when the finished recording is transcribed."
+  },
+  "speech.none": {
+    "defaultMessage": "This recording has no transcript yet.",
+    "description": "Empty transcript while a saved recording exists."
+  },
+  "speech.working": {
+    "defaultMessage": "Transcribing…",
+    "description": "In the transcript card while the finished recording is transcribed."
+  },
+  "speech.compare": {
+    "defaultMessage": "Other results for this recording",
+    "description": "Heading over earlier transcripts of the same recording."
+  },
+  "speech.send": {
+    "defaultMessage": "Send recording to {provider}",
+    "description": "Button that transcribes the saved recording in the cloud. provider = OpenAI, Qwen or DeepSeek."
+  },
+  "speech.retry": {
+    "defaultMessage": "Transcribe on this device",
+    "description": "Button that transcribes the saved recording with the offline model."
+  },
+  "speech.rate": {
+    "defaultMessage": "Record at 16 kHz to use the offline model.",
+    "description": "Why the saved recording cannot be transcribed on the device."
+  },
+  "speech.failedTitle": {
+    "defaultMessage": "Transcription failed",
+    "description": "Title of the notice after a transcription fails."
+  },
+  "speech.failed": {
+    "defaultMessage": "Check the model, or your connection and API key, then retry the saved recording.",
+    "description": "What to do after a transcription fails."
+  },
+  "speech.empty": {
+    "defaultMessage": "No speech detected",
+    "description": "Speech Lab, empty."
+  },
+  "speech.latency": {
+    "defaultMessage": "First text {first, number} ms · Total {total, number} ms",
+    "description": "Speech Lab, latency."
+  },
+  "speech.copy": {
+    "defaultMessage": "Copy transcript",
+    "description": "Icon button that copies a transcript."
+  },
+  "speech.copied": {
+    "defaultMessage": "Transcript copied",
+    "description": "The copy button's name after it copied."
   }
 }

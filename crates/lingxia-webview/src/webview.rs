@@ -654,7 +654,8 @@ pub(crate) type FileChooserHandler =
     Box<dyn Fn(FileChooserRequest) -> FileChooserFuture + Send + Sync>;
 pub(crate) type EmbedMessageHandler = Box<dyn Fn(crate::EmbedWebMessage) + Send + Sync>;
 pub(crate) type FullscreenHandler = Box<dyn Fn(bool) + Send + Sync>;
-pub(crate) type PermissionOriginHandler = Box<dyn Fn(&str, Option<bool>) -> bool + Send + Sync>;
+pub(crate) type PermissionOriginHandler =
+    Box<dyn Fn(&str, Option<bool>, bool) -> bool + Send + Sync>;
 
 /// Internal WebView creation options.
 pub(crate) struct WebViewCreateOptions {
@@ -1005,7 +1006,7 @@ impl WebViewCreateOptions {
 
     fn on_permission_origin<F>(mut self, handler: F) -> Self
     where
-        F: Fn(&str, Option<bool>) -> bool + Send + Sync + 'static,
+        F: Fn(&str, Option<bool>, bool) -> bool + Send + Sync + 'static,
     {
         self.permission_origin_handler = Some(Box::new(handler));
         self
@@ -1398,11 +1399,11 @@ impl EmbeddedWebViewBuilder {
         self
     }
 
-    /// Decide whether a web permission request (`origin`, `is_main_frame`) may
-    /// proceed to the lxapp's OS permission prompt.
+    /// Decide whether a web permission request (`origin`, `is_main_frame`, whether it
+    /// takes the microphone) may proceed to the lxapp's OS permission prompt.
     pub fn on_permission_origin<F>(mut self, handler: F) -> Self
     where
-        F: Fn(&str, Option<bool>) -> bool + Send + Sync + 'static,
+        F: Fn(&str, Option<bool>, bool) -> bool + Send + Sync + 'static,
     {
         self.options = self.options.on_permission_origin(handler);
         self
@@ -2070,11 +2071,16 @@ impl WebView {
     }
 
     /// Whether a web permission request for `origin` may proceed to the OS prompt.
-    pub fn check_permission_origin(&self, origin: &str, is_main_frame: Option<bool>) -> bool {
+    pub fn check_permission_origin(
+        &self,
+        origin: &str,
+        is_main_frame: Option<bool>,
+        microphone: bool,
+    ) -> bool {
         if let Ok(guard) = self.permission_origin_handler.read()
             && let Some(handler) = guard.as_ref()
         {
-            return handler(origin, is_main_frame);
+            return handler(origin, is_main_frame, microphone);
         }
         false
     }
