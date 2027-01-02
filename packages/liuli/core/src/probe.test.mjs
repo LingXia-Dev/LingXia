@@ -18,11 +18,20 @@ const found = await probe(fileURLToPath(new URL('..', import.meta.url)), { pages
 const appPoints = new Set([
   'Carousel/Rail: width=160',
   'ListDetail/Orders: width=360',
-  'ListDetail/Workspace: width=200',
-  'Split/DocumentSheetSplit: width=300',
-  'Split/LiveStreamSplit: width=300',
-  'Split/Resizable: width=300',
+  'ListDetail/Workspace: width=280',
+  'Split/DocumentSheetSplit: width=320',
+  'Split/LiveStreamSplit: width=320',
+  'Split/Resizable: width=360',
 ]);
+
+// A theme must not move the 600 pt boundary where 240 and 360 fit.
+const paneSizes = [
+  'ListDetail/Orders',
+  'ListDetail/Workspace',
+  'Split/DocumentSheetSplit',
+  'Split/LiveStreamSplit',
+  'Split/Resizable',
+].flatMap(example => [`${example}: flexBasis=360`, `${example}: minWidth=240`]);
 
 /** Lengths measured from content or symbol geometry: sideways table column floors and QRCode logo cutouts derived from module count. */
 const measured = line =>
@@ -35,8 +44,8 @@ const mixedScales = new Set(['Field/Info: marginBottom=-7', 'Field/Info: marginT
 /** The slider element's own least width, which a pair of thumbs states on its group. */
 const elementFloor = new Set(['Slider/Range: minWidth=120']);
 
-test('every length Liuli draws is a theme step, so a pack reaches it', () => {
-  assert.deepEqual(found.lengths.filter(line => !appPoints.has(line) && !mixedScales.has(line) && !elementFloor.has(line) && !measured(line)), []);
+test('pane bases and minimum widths stay fixed and other component lengths follow theme steps', () => {
+  assert.deepEqual(found.lengths.filter(line => !appPoints.has(line) && !mixedScales.has(line) && !elementFloor.has(line) && !measured(line)), paneSizes);
 });
 
 test('every color drawn is a theme role', () => {

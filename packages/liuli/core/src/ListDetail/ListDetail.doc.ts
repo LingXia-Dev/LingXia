@@ -8,7 +8,9 @@ export const doc: ComponentDoc = {
   summary: 'A list and the detail of the row chosen in it: side by side on a wide screen, one over the other on a phone',
   description:
     'ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row\'s id. ' +
-    'On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. ' +
+    'The panes sit side by side whenever the caller reads `regular`, even in a narrower container. The list starts at `paneWidth` (360 pt by default) and shrinks to 240 pt before the detail drops below 360 pt. At 576 pt the default list takes 240 pt and the detail takes 336 pt. A `paneWidth` below 240 pt stays as set. ' +
+    'The list stays `compact`. The detail stays `compact` on a compact page. Otherwise it becomes `regular` at 600 pt of its own width, even with the list hidden. Below 480 pt it uses 16 pt side padding. ' +
+    'ListDetail starts with the page width and uses its own width once measured. A vertical fold sets the seam only when ListDetail spans the page and both leaves are at least 240 pt wide. ' +
     'On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. ' +
     'The list and selected record keep edits and scroll positions across resizes and folds. The placeholder does too until a row is selected. Choosing a different row starts the detail at the top. A deep link that sets the value opens the record directly. ' +
     'With `resizable` the list\'s edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.',
@@ -65,7 +67,6 @@ export const doc: ComponentDoc = {
   gaps: [],
   limits: [
     'On a phone the detail slides over the list, so both stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`; side by side they take the page\'s floor.',
-    'At a fold, a start leaf narrower than 200 pt still gets a 200 pt list, which then reaches past the crease.',
   ],
   related: ['Split', 'Item', 'NavList'],
   gallery: {

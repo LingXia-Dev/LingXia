@@ -8,8 +8,10 @@ export const doc: ComponentDoc = {
   summary: 'The main content and a companion beside it: side by side on a wide screen, one above the other on a half-open fold, stacked or in a sheet on a phone',
   description:
     'Split pairs the main content (a video, a document, a basket) with a companion `aside` (a live chat, comments, an inspector, a summary). ' +
-    'On a wide screen the aside sits at the end, `paneWidth` wide, and at a fold that crosses the page it takes the end leaf. ' +
-    'On a foldable stood half open like a laptop, the main content takes the upper half and the aside the lower. ' +
+    'On a flat page the panes sit side by side whenever the caller reads `regular`, even in a narrower container. The aside starts at `paneWidth` (320 pt by default) and shrinks to 240 pt before the main content drops below 360 pt. At 576 pt that leaves 336 pt for the main content. A `paneWidth` below 240 pt stays as set. ' +
+    'Side by side or on a half-open fold, each pane becomes `regular` at 600 pt of its own width. Stacked panes inherit the surrounding size class. ' +
+    'Split starts with the page width and uses its own width once measured. A vertical fold sets the seam only when Split spans the page and both leaves are at least 240 pt wide. ' +
+    'At a half-open horizontal fold the main content takes the upper half and the aside the lower, even with side padding. ' +
     'On a phone, `compact="stack"` puts the aside under the main content, and `compact="sheet"` puts it in a bottom sheet the page opens. ' +
     'Moving the aside into or out of the sheet resets its local state, and closing the sheet unmounts it.',
   keywords: ['split', 'companion pane', 'supporting pane', 'aside', 'tabletop', 'foldable', 'bottom sheet', 'adaptive'],
@@ -39,7 +41,7 @@ export const doc: ComponentDoc = {
       'Use `compact="sheet"`, with `bind` or `open` and `onOpenChange`, and a button that shows only on a phone, when the companion can wait (comments, filters).',
       'Start the companion with its own heading; `asideLabel` names it for a screen reader and the opening button, and is not drawn.',
       'For an aside that ends in a field, such as a chat or comments with a reply: the list grows and scrolls, and the field is pinned last (`h-full` on the aside, a `grow min-h-0` scroll, then the field).',
-      'Let it fill the page to its bottom edge and across its width: the seam is placed from those edges, so it meets the crease whatever sits above.',
+      'Span the page width for a vertical fold. For tabletop layout, extend Split to the bottom of the page so the seam meets the crease.',
       'For three panes, put a ListDetail (or another Split) as the main content: each pair keeps its own edge, drag and phone form.',
     ],
     dont: [
