@@ -13779,8 +13779,8 @@
           "name": "stat",
           "type": "() => Promise<FileHandleStats>",
           "required": true,
-          "summary": "Query current metadata: the check to run when the window regains focus.",
-          "description": "Query current metadata: the check to run when the window regains focus. Content is read only\nwhile the file's mtime is too recent to vouch for it.",
+          "summary": "Check file metadata when the window regains focus.",
+          "description": "Check file metadata when the window regains focus. This may read the file to verify its\nversion if the metadata has changed or the modification time is recent.",
           "tags": {
             "throws": [
               {

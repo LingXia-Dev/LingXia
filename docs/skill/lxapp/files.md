@@ -159,7 +159,7 @@ if (w.outcome === 'conflict') { /* changed elsewhere: reload, or write { overwri
 ```
 
 - `version` is opaque: compare, never parse. Write against the version you read; `overwrite: true` only on purpose.
-- `stat()` reads no content: call it when `page.focused` turns `true` to notice outside edits.
+- Call `stat()` when `page.focused` turns `true` to notice outside edits. It may read content to verify the version.
 - `E_NOT_FOUND`: the file is gone; `E_PERMISSION_DENIED` `accessRevoked`: access is lost; `writable: false`: offer `saveFile` instead.
 - `startIn` takes a `FileHandle` (opens beside it) on the `readwrite` and `saveFile` forms, a managed path elsewhere.
 - Jinshu: `{ key, ...fileSourceOptions(handle, { saveAs }) }` makes a document source that auto-saves, reports conflicts and has `refresh()`; `saveAs` (e.g. via `saveFile`) enables save-as.

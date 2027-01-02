@@ -16,7 +16,7 @@ use lingxia_platform::traits::file_handle::{
     SaveFileHandle, SavePayload,
 };
 use lxapp::LxApp;
-use lxapp::file_handle_store::{self as store, StoredHandle, StoredRacy};
+use lxapp::file_handle_store::{self as store, StoredContent, StoredHandle, StoredRacy};
 use rong::{
     Class, HostError, JSArrayBuffer, JSContext, JSObject, JSResult, JSTypedArray, JSValue,
     js_class, js_method,
@@ -89,6 +89,7 @@ struct HandleState {
     stored_grant: Option<FileHandleGrant>,
     identity: Option<String>,
     racy: Option<RacyObservation>,
+    last_content: Option<StoredContent>,
     last_used_ms: u64,
     stored_used_ms: u64,
     /// Retained and meant for the store; otherwise it lasts this launch.
@@ -99,7 +100,7 @@ struct HandleState {
     live: bool,
     /// Forgotten or evicted: a `FileHandle` still holding it rejects `E_NOT_FOUND`.
     gone: bool,
-    /// Grant or racy observation changed since the last store write.
+    /// A stored field other than `lastUsedMs` changed since the last store write.
     dirty: bool,
 }
 
@@ -138,6 +139,7 @@ impl RegisteredHandle {
                 stored_grant: None,
                 identity: opened.identity,
                 racy: None,
+                last_content: None,
                 last_used_ms: now_ms,
                 stored_used_ms: now_ms,
                 durable: false,
@@ -171,6 +173,7 @@ impl RegisteredHandle {
                 stored_grant: None,
                 identity: record.identity,
                 racy,
+                last_content: record.last_content,
                 last_used_ms: record.last_used_ms,
                 stored_used_ms: record.last_used_ms,
                 durable: true,
@@ -259,6 +262,7 @@ impl RegisteredHandle {
                 modified_ns: r.modified_ns.to_string(),
                 digest: r.digest.clone(),
             }),
+            last_content: state.last_content.clone(),
             identity: state.identity.clone(),
         })
     }
@@ -317,23 +321,55 @@ impl RegisteredHandle {
         }
     }
 
-    fn set_racy(&self, racy: Option<RacyObservation>) {
-        let mut state = self.state();
-        if state.racy != racy {
-            state.racy = racy;
-            state.dirty = true;
-        }
-    }
-
-    /// The version of the content seen under `stamp` at wall time `now_ns`. The first content
-    /// seen under a racy mtime keeps the stamp's version; other content under it gets its own, so
-    /// a holder of the first conflicts. `digest` runs only when racy; `None` (content unknown)
-    /// leaves the record as it is.
     fn observe(
         &self,
         stamp: &FileHandleStamp,
         now_ns: i128,
         digest: impl FnOnce() -> Option<String>,
+    ) -> String {
+        let digest = digest();
+        let mut state = self.state();
+        let key = state.observe_stamp(stamp, now_ns, digest.as_deref());
+        let Some(digest) = digest else {
+            state.set_last_content(None);
+            return key;
+        };
+        let version = match &state.last_content {
+            // Some providers update the mtime again after closing a write.
+            Some(last) if last.digest == digest => last.version.clone(),
+            // A replacement can bring back the stamp that gave the old bytes their version.
+            Some(last) if last.version == key => salted_version(stamp, &digest),
+            _ => key.clone(),
+        };
+        state.set_last_content(Some(StoredContent {
+            stamp_version: key,
+            digest,
+            version: version.clone(),
+        }));
+        version
+    }
+}
+
+impl HandleState {
+    fn set_last_content(&mut self, content: Option<StoredContent>) {
+        if self.last_content != content {
+            self.last_content = content;
+            self.dirty = true;
+        }
+    }
+
+    fn set_racy(&mut self, racy: Option<RacyObservation>) {
+        if self.racy != racy {
+            self.racy = racy;
+            self.dirty = true;
+        }
+    }
+
+    fn observe_stamp(
+        &mut self,
+        stamp: &FileHandleStamp,
+        now_ns: i128,
+        digest: Option<&str>,
     ) -> String {
         let first = self.recorded(stamp);
         let fresh = racy_mtime(stamp, now_ns);
@@ -341,27 +377,26 @@ impl RegisteredHandle {
             self.set_racy(None);
             return stamp_version(stamp);
         }
-        let Some(digest) = digest() else {
+        let Some(digest) = digest else {
             return stamp_version(stamp);
         };
-        if first.as_ref().is_some_and(|first| *first != digest) {
-            return salted_version(stamp, &digest);
+        if first.is_some_and(|first| first != digest) {
+            return salted_version(stamp, digest);
         }
         // Racy: remember the first content. Settled: a later edit must move the mtime.
         self.set_racy(fresh.map(|modified_ns| RacyObservation {
             modified_ns,
-            digest,
+            digest: digest.to_owned(),
         }));
         stamp_version(stamp)
     }
 
     /// The first content recorded under `stamp`'s mtime.
-    fn recorded(&self, stamp: &FileHandleStamp) -> Option<String> {
-        self.state()
-            .racy
+    fn recorded(&self, stamp: &FileHandleStamp) -> Option<&str> {
+        self.racy
             .as_ref()
             .filter(|r| Some(r.modified_ns) == stamp.modified_ns)
-            .map(|r| r.digest.clone())
+            .map(|r| r.digest.as_str())
     }
 }
 
@@ -1107,7 +1142,6 @@ fn version_hasher(stamp: &FileHandleStamp) -> Sha256 {
     hasher
 }
 
-/// The version is a function of the stamp alone, so it holds however long ago it was observed.
 fn stamp_version(stamp: &FileHandleStamp) -> String {
     hex(&version_hasher(stamp).finalize()[..16])
 }
@@ -1127,15 +1161,19 @@ async fn read_observed<P: FileHandles + ?Sized>(
 ) -> Result<(Vec<u8>, FileHandleStamp, String), Error> {
     let grant = entry.grant();
     let (bytes, stamp) =
-        lingxia_service::file::read_file_handle(platform, &grant, FILE_HANDLE_MAX_BYTES).await?;
+        lingxia_service::file::read_file_handle(platform, &grant, FILE_HANDLE_MAX_BYTES)
+            .await
+            .inspect_err(|err| {
+                if err.is(lingxia_error::code::QUOTA) {
+                    entry.state().set_last_content(None);
+                }
+            })?;
     entry.take_refreshed(&grant, &stamp);
     let version = entry.observe(&stamp, now_ns, || Some(sha256_hex(&bytes)));
     Ok((bytes, stamp, version))
 }
 
-/// Current stamp and version; reads the content only while the stamp alone cannot vouch for it.
-/// Only a recorded racy mtime must be verified: one merely recent falls back to the stamp when
-/// the read fails (too large, or changing mid-read).
+/// Only a recorded racy mtime makes verification mandatory.
 async fn current_version<P: FileHandles + ?Sized>(
     platform: &P,
     entry: &RegisteredHandle,
@@ -1144,33 +1182,33 @@ async fn current_version<P: FileHandles + ?Sized>(
     let grant = entry.grant();
     let stamp = lingxia_service::file::stat_file_handle(platform, &grant).await?;
     entry.take_refreshed(&grant, &stamp);
-    let recorded = entry.recorded(&stamp).is_some();
-    if !recorded && racy_mtime(&stamp, now_ns).is_none() {
-        let version = stamp_version(&stamp);
-        return Ok((stamp, version));
-    }
-    let grant = entry.grant();
-    let (bytes, stamp) = match lingxia_service::file::read_file_handle(
-        platform,
-        &grant,
-        FILE_HANDLE_MAX_BYTES,
-    )
-    .await
-    {
-        Ok(read) => read,
+    let recorded = {
+        let state = entry.state();
+        let recorded = state.recorded(&stamp).is_some();
+        if !recorded && racy_mtime(&stamp, now_ns).is_none() {
+            let key = stamp_version(&stamp);
+            match &state.last_content {
+                None => return Ok((stamp, key)),
+                Some(last) if last.stamp_version == key => {
+                    return Ok((stamp, last.version.clone()));
+                }
+                _ => {}
+            }
+        }
+        recorded
+    };
+    match read_observed(platform, entry, now_ns).await {
+        Ok((_, stamp, version)) => Ok((stamp, version)),
         // Too large or changing mid-read; a file gone or revoked since the stat still surfaces.
         Err(err)
             if !recorded
                 && (err.is(lingxia_error::code::QUOTA) || err.is(lingxia_error::code::IO)) =>
         {
             let version = stamp_version(&stamp);
-            return Ok((stamp, version));
+            Ok((stamp, version))
         }
-        Err(err) => return Err(err),
-    };
-    entry.take_refreshed(&grant, &stamp);
-    let version = entry.observe(&stamp, now_ns, || Some(sha256_hex(&bytes)));
-    Ok((stamp, version))
+        Err(err) => Err(err),
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1358,8 +1396,8 @@ impl JSFileHandle {
         Ok(())
     }
 
-    /// Query current metadata: the check to run when the window regains focus. Content is read only
-    /// while the file's mtime is too recent to vouch for it.
+    /// Check file metadata when the window regains focus. This may read the file to verify its
+    /// version if the metadata has changed or the modification time is recent.
     ///
     /// @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
     /// @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
@@ -2018,6 +2056,186 @@ mod tests {
 
         assert_eq!(stat(&platform, &entry, T + 6 * SECOND), loaded);
         assert_eq!(platform.file_handle_read_count(), 1);
+    }
+
+    #[test]
+    fn a_late_mtime_after_a_read_or_save_costs_one_read_each() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"one", T);
+        let now = T + 10 * SECOND;
+        let base = read(&platform, &h, now);
+        put(&platform, "g", "notes.md", b"one", T + SECOND);
+        assert_eq!(stat(&platform, &h, now), base);
+        assert_eq!(stat(&platform, &h, now), base);
+        let next = saved(write(&platform, &h, b"two", Some(&base), now));
+        assert_ne!(next, base);
+        assert_eq!(platform.file_handle_read_count(), 2);
+
+        put(&platform, "g", "notes.md", b"two", T + 2 * SECOND);
+        assert_eq!(stat(&platform, &h, now), next);
+        saved(write(&platform, &h, b"three", Some(&next), now));
+        assert_eq!(platform.file_handle_read_count(), 3);
+        assert_eq!(content(&platform, &h), b"three");
+    }
+
+    #[test]
+    fn the_version_holds_across_two_mtime_changes() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"one", T);
+        let now = T + 10 * SECOND;
+        let base = read(&platform, &h, now);
+        put(&platform, "g", "notes.md", b"one", T + SECOND);
+        assert_eq!(read(&platform, &h, now), base);
+        assert_eq!(stat(&platform, &h, now), base);
+        put(&platform, "g", "notes.md", b"one", T + 2 * SECOND);
+        saved(write(&platform, &h, b"two", Some(&base), now));
+        assert_eq!(platform.file_handle_read_count(), 3);
+    }
+
+    #[test]
+    fn a_late_mtime_still_protects_against_an_edit_in_its_tick() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"one", T - 10 * SECOND);
+        let base = read(&platform, &h, T);
+        put(&platform, "g", "notes.md", b"one", T);
+        assert_eq!(stat(&platform, &h, T), base);
+        put(&platform, "g", "notes.md", b"two", T);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        assert_eq!(
+            write(&platform, &h, b"mine", Some(&base), T),
+            WriteOutcome::Conflict(salted_version(&stamp, &sha256_hex(b"two")))
+        );
+    }
+
+    #[test]
+    fn a_same_size_edit_at_a_new_mtime_requires_the_new_version() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"one", T);
+        let now = T + 10 * SECOND;
+        let base = read(&platform, &h, now);
+        put(&platform, "g", "notes.md", b"two", T + SECOND);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        let current = stamp_version(&stamp);
+        assert_eq!(
+            write(&platform, &h, b"mine", Some(&base), now),
+            WriteOutcome::Conflict(current.clone())
+        );
+        assert_eq!(stat(&platform, &h, now), current);
+        saved(write(&platform, &h, b"mine", Some(&current), now));
+        assert_eq!(platform.file_handle_read_count(), 2);
+    }
+
+    #[test]
+    fn a_file_changed_mid_read_falls_back_to_the_stamp_then_retries() {
+        let platform = FakePlatform::default();
+        let h = handle(&platform, "g", b"one", T);
+        let now = T + 10 * SECOND;
+        let base = read(&platform, &h, now);
+        put(&platform, "g", "notes.md", b"one", T + SECOND);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        platform.fail("read_file_handle", Error::io("modified mid-read"));
+        assert_eq!(
+            write(&platform, &h, b"mine", Some(&base), now),
+            WriteOutcome::Conflict(stamp_version(&stamp))
+        );
+        platform.succeed("read_file_handle");
+        assert_eq!(stat(&platform, &h, now), base);
+    }
+
+    #[test]
+    fn a_read_version_survives_a_late_mtime_and_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        put(&platform, "g", "notes.md", b"one", T);
+        let h = reg(&platform, &first, &scope, "g", 1);
+        let now = T + 10 * SECOND;
+        let base = stat(&platform, &h, now);
+        assert_eq!(read(&platform, &h, now), base);
+        commit(&first, &h, 2);
+        put(&platform, "g", "notes.md", b"one", T + SECOND);
+        assert_eq!(stat(&platform, &h, now), base);
+        commit(&first, &h, 3);
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &h.id, 4).unwrap();
+        assert_eq!(stat(&platform, &restored, now), base);
+        saved(write(&platform, &restored, b"two", Some(&base), now));
+        assert_eq!(platform.file_handle_read_count(), 2);
+    }
+
+    #[test]
+    fn a_saved_version_survives_a_late_mtime_and_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        put(&platform, "g", "notes.md", b"one", T);
+        let h = reg(&platform, &first, &scope, "g", 1);
+        let now = T + 10 * SECOND;
+        let base = read(&platform, &h, now);
+        commit(&first, &h, 2);
+        let next = saved(write(&platform, &h, b"two", Some(&base), now));
+        commit(&first, &h, 3);
+        put(&platform, "g", "notes.md", b"two", T + SECOND);
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &h.id, 4).unwrap();
+        saved(write(&platform, &restored, b"three", Some(&next), now));
+        assert_eq!(content(&platform, &restored), b"three");
+    }
+
+    #[test]
+    fn a_same_size_edit_that_restores_the_old_mtime_keeps_its_salted_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let platform = FakePlatform::default();
+        let scope = app(dir.path(), None);
+        let first = Mutex::new(Registry::default());
+        put(&platform, "g", "notes.md", b"one", T);
+        let h = reg(&platform, &first, &scope, "g", 1);
+        let now = T + 10 * SECOND;
+        let base = read(&platform, &h, now);
+        put(&platform, "g", "notes.md", b"one", T + SECOND);
+        assert_eq!(stat(&platform, &h, now), base);
+        commit(&first, &h, 2);
+
+        put(&platform, "g", "notes.md", b"two", T);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        let current = salted_version(&stamp, &sha256_hex(b"two"));
+        assert_eq!(
+            write(&platform, &h, b"mine", Some(&base), now),
+            WriteOutcome::Conflict(current.clone())
+        );
+        commit(&first, &h, 3);
+        assert_eq!(stat(&platform, &h, now), current);
+        drop(first);
+
+        let relaunched = Mutex::new(Registry::default());
+        let restored = lookup_in(&relaunched, &scope, &h.id, 4).unwrap();
+        assert_eq!(stat(&platform, &restored, now), current);
+        assert_eq!(platform.file_handle_read_count(), 3);
+        assert_eq!(read(&platform, &restored, now), current);
+        assert!(!restored.touch(5), "unchanged content needs no store write");
+        assert_eq!(content(&platform, &restored), b"two");
+    }
+
+    #[test]
+    fn a_late_mtime_on_an_oversized_save_costs_at_most_one_read() {
+        let platform = FakePlatform::default();
+        let big = vec![b'x'; FILE_HANDLE_MAX_BYTES as usize + 1];
+        let h = handle(&platform, "g", &big, T);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        h.observe(&stamp, T, || Some(sha256_hex(&big)));
+        put(&platform, "g", "notes.md", &big, T + SECOND);
+        let stamp = block_on(platform.stat_file_handle(&h.grant())).unwrap();
+        let current = stamp_version(&stamp);
+        for _ in 0..3 {
+            assert_eq!(stat(&platform, &h, T + 10 * SECOND), current);
+        }
+        assert!(platform.file_handle_read_count() <= 1);
     }
 
     #[test]

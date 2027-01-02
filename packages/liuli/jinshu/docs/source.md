@@ -1198,7 +1198,7 @@ The part of `FileHandle` that a source uses; a `FileHandle` fits as it is.
 | Field | Type | What it is |
 | --- | --- | --- |
 | `name` | `string` | Its file name. |
-| `stat` | `() => Promise<{ version: string; writable: boolean }>` | Its version now, without reading it. |
+| `stat` | `() => Promise<{ version: string; writable: boolean }>` | Returns the current version and whether the file is writable. |
 | `readText` | `() => Promise<{ text: string; version: string; writable: boolean }>` | Its text, and the version that is. |
 | `write` | `(data: string, options: { baseVersion: string }) => Promise<{ outcome: 'saved' \| 'conflict'; version: string }>` | Writes it, unless the file is another than `baseVersion` by now. |
 

@@ -4617,8 +4617,8 @@ export interface FileHandle {
    */
   forget(): Promise<void>;
   /**
-   * Query current metadata: the check to run when the window regains focus. Content is read only
-   * while the file's mtime is too recent to vouch for it.
+   * Check file metadata when the window regains focus. This may read the file to verify its
+   * version if the metadata has changed or the modification time is recent.
    * @throws {E_NOT_FOUND} The file is gone, or `reason` `'handleForgotten'`: the handle was forgotten or evicted.
    * @throws {E_PERMISSION_DENIED} `reason` `'accessRevoked'`: the OS revoked access.
    * @throws {E_QUOTA} A file this handle read or wrote was replaced within the same timestamp tick by one over 16 MiB: `reason` `'fileTooLarge'`.

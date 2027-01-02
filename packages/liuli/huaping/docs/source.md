@@ -971,7 +971,7 @@ The part of `FileHandle` that a source uses; a `FileHandle` fits as it is.
 | Field | Type | What it is |
 | --- | --- | --- |
 | `name` | `string` | The label of the drawing. |
-| `stat` | `() => Promise<{ version: string; writable: boolean }>` | Checks for a change without reading the file. |
+| `stat` | `() => Promise<{ version: string; writable: boolean }>` | Returns the current version and whether the file is writable. |
 | `readText` | `() => Promise<{ text: string; version: string; writable: boolean }>` | Reads the text and the version it belongs to together. |
 | `write` | `(data: string, options: { baseVersion: string }) => Promise<{ outcome: 'saved' \| 'conflict'; version: string }>` | Writes only over `baseVersion`. A different version gives `conflict`. |
 
