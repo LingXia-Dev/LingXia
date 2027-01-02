@@ -1,4 +1,5 @@
 import type { DrawingOp } from '../schema/ops.ts';
+import { amountsToNothing } from './began.ts';
 import type { Landed } from './source.ts';
 
 /** Steps the person can take back, however many batches each came in. */
@@ -10,7 +11,7 @@ const LEAST_STEPS = 10;
 
 const sizeOf = (op: DrawingOp) => ('elements' in op ? op.elements.length : 'ids' in op ? op.ids.length : 1);
 const weightOf = ({ inverse }: Landed) => inverse.reduce((sum, op) => sum + sizeOf(op), 0);
-const stepOf = ({ batches: [batch] }: Landed) => (batch.step === undefined ? batch.id : `${batch.origin.id} ${batch.step}`);
+export const stepOf = ({ batches: [batch] }: Pick<Landed, 'batches'>) => (batch.step === undefined ? batch.id : `${batch.origin.id} ${batch.step}`);
 
 /** The last steps of the log, each with all of its batches. */
 export function trimmed(log: Landed[]): Landed[] {
@@ -44,11 +45,14 @@ export function joined(last: Landed | undefined, next: Landed): Landed | null {
   if ([last, next].some(({ change: { was, is, hides } }) => was.size || is.size || hides.size)) return null;
   const [done, more] = [last.batches.flatMap(({ ops }) => ops), next.batches.flatMap(({ ops }) => ops)];
   if (!areUpdates(done) || !areUpdates(more) || !areUpdates(last.inverse) || !areUpdates(next.inverse)) return null;
+  const inverse = joinedUpdates([...next.inverse, ...last.inverse]);
+  // Apart, each still takes something back.
+  if (amountsToNothing(inverse)) return null;
   const batches = [...last.batches, ...next.batches];
   return {
     ...next,
     batches: batches.map((batch, i) => ({ ...batch, ops: i ? [] : joinedUpdates([...done, ...more]) })),
-    inverse: joinedUpdates([...next.inverse, ...last.inverse]),
+    inverse,
     joints: new Map([...next.joints, ...last.joints]),
     change: { ...next.change, hidden: [...new Set([...last.change.hidden, ...next.change.hidden])], locked: [...new Set([...last.change.locked, ...next.change.locked])] },
   };

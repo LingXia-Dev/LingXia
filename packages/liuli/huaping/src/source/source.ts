@@ -27,7 +27,8 @@ import { handIn, keepHand } from './hand.ts';
 import { shapesIn, shapesText, withoutPictures } from './shapes.ts';
 import { copyPicture, isDrawingFile, isShapesFile, pickShapes, readClip, readShapesFile, readClipboard, readImage, savePicture, saveText } from './picture.ts';
 import { report } from './report.ts';
-import { joined, trimmed } from './history.ts';
+import { type Began, beganBefore, beginning, goOn, leftOf } from './began.ts';
+import { joined, stepOf, trimmed } from './history.ts';
 import { type AbortSignalLike, after, withDeadline } from './signal.ts';
 import { type Watch, lostIn, watchOver } from './whole.ts';
 import type {
@@ -865,14 +866,35 @@ export function createHuapingSource(options: KeyedOptions, landedBefore: readonl
     return { revision, batchId: batch.id, problems: [], inverse: applied.inverse, joints, change, others, ...(applied.missed ? { missed: applied.missed } : {}) };
   }
 
-  function commit(batch: Batch, apply?: Way, page?: string): Landing {
-    const { inverse, joints, change, others: at, ...result } = land(batch, apply, undefined, { page });
+  /** How the drawing was before the last step of this log: of any other log it says nothing. */
+  let latest: { readonly log: readonly Landed[]; readonly began: Began } | null = null;
+
+  /** Puts a change on the log. What a person goes on with until nothing is left of it is no step: undo would do nothing. */
+  function commit(batch: Batch, apply: Way = asItIs, page?: string): Landing {
+    const last = log[log.length - 1];
+    const isMore = batch.origin.kind === 'person' && batch.step !== undefined && last !== undefined && stepOf(last) === stepOf({ batches: [batch] });
+    let from = log.length;
+    while (isMore && from > 0 && stepOf(log[from - 1]) === stepOf(last)) from -= 1;
+    const began = !isMore ? beginning(drawing) : latest?.log === log ? latest.began : beganBefore(drawing, log.slice(from).reverse().map(({ inverse }) => inverse));
+    let isNothing = false;
+    const way: Way = (before, ops, at) => {
+      const late = apply(before, ops, at);
+      if (late.problems.length || late.drawing === before) return late;
+      goOn(began, before, late);
+      const rest = isMore ? leftOf(began, late.drawing) : null;
+      isNothing = rest !== null;
+      if (!rest?.length) return late;
+      const all = [...late.ops, ...rest];
+      return { ...late, ...applyOps(before, all, { at, lenient: late.isLate }), ops: all };
+    };
+    const { inverse, joints, change, others: at, ...result } = land(batch, way, undefined, { page });
     if (result.batchId === undefined) return result;
     refused.clear();
     if (inverse.length) {
       const landed: Landed = { batches: [batch], inverse, joints, change, others: at };
-      const repeat = joined(log[log.length - 1], landed);
-      log = trimmed(repeat ? [...log.slice(0, -1), repeat] : [...log, landed]);
+      const repeat = isNothing ? null : joined(last, landed);
+      log = isNothing ? log.slice(0, from) : trimmed(repeat ? [...log.slice(0, -1), repeat] : [...log, landed]);
+      latest = isNothing ? null : { log, began };
       if (batch.origin.kind === 'person') undone = [];
     }
     notify();

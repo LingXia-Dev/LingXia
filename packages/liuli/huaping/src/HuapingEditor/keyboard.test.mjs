@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { alive, broad, drag, fileOf, keysOf, middleOf, open, seeded, tap } from '../testing/board.mjs';
+import { layBoard, renderPage } from '../testing/harness.mjs';
 import { createHuapingSource } from '../source/source.ts';
 import { byId, shape } from '../testing/make.mjs';
 
@@ -109,3 +110,61 @@ test('a picture pressed twice is cropped, Escape puts it back, and a press outsi
   assert.deepEqual([now().crop.width, Math.round(now().x)], [300, 40], 'Escape leaves alone what came before the cropping');
   source.close();
 });
+
+/** A board with one picture on it, and how the picture stands. */
+const pictureBoards = {
+  async 'of a source'(picture) {
+    const source = createHuapingSource({ key: 'flow', load: async () => ({ text: fileOf([picture]), version: '1' }) });
+    await source.open();
+    return { screen: await open(source, broad), now: () => byId(source.getState().drawing, 'pic') };
+  },
+  async 'that the page holds'(picture) {
+    const screen = await renderPage(
+      linked => `import { useLocal } from '@lingxia/view';
+import { HuapingEditor } from ${JSON.stringify(`${linked}/src/HuapingEditor/HuapingEditor`)};
+const plan = ${JSON.stringify(fileOf([picture]))};
+export function render() {
+  const last = useLocal(plan);
+  return <page><HuapingEditor defaultDrawing={plan} onChange={drawing => last.set(JSON.stringify(drawing))} label="Flow" data-testid="board" className="grow" /><text data-testid="last">{last.value}</text></page>;
+}`,
+      { env: broad },
+    );
+    await screen.settle();
+    layBoard(screen, 'board', broad.viewport.width, broad.viewport.height);
+    return { screen, now: () => byId(JSON.parse(screen.getByTestId('last').text), 'pic') };
+  },
+};
+for (const [where, board] of Object.entries(pictureBoards))
+  for (const by of ['Escape', 'Undo'])
+    test(`a picture cropped there and back is as before the cropping: ${by} touches nothing else by mistake, on a board ${where}`, async () => {
+      const crop = { x: 0, y: 0, width: 400, height: 200, naturalWidth: 400, naturalHeight: 400 };
+      const { screen, now } = await board({ ...shape('pic', 'image', 0, 0, 400, 200), fileId: 'file', status: 'saved', scale: [1, 1], crop });
+      const keys = keysOf(screen);
+      const look = () => [Math.round(now().x), Math.round(now().width), Math.round(now().crop.width)];
+      const [x, y] = middleOf(screen, 'pic');
+      const does = async (from, to) => {
+        drag(screen, [x + from, y], [x + to, y]);
+        await screen.settle();
+      };
+      await does(0, 40);
+      assert.deepEqual(look(), [40, 400, 400]);
+      tap(screen, [x + 40, y], 2);
+      await screen.settle();
+      await does(240, 140);
+      assert.deepEqual(look(), [40, 300, 300], 'it is cropped');
+      await does(140, 240);
+      assert.deepEqual(look(), [40, 400, 400], 'and back');
+      if (by === 'Undo') {
+        screen.press(screen.getByTestId('board-undo'));
+        await screen.settle();
+        assert.deepEqual(look(), [0, 400, 400], 'the move is what there is to take back');
+      }
+      keys.press('Escape');
+      await screen.settle();
+      assert.deepEqual(look(), [by === 'Undo' ? 0 : 40, 400, 400], 'Escape leaves what came before the cropping');
+      if (by === 'Undo') {
+        screen.press(screen.getByTestId('board-redo'));
+        await screen.settle();
+        assert.deepEqual(look(), [40, 400, 400], 'and what there is to bring back');
+      }
+    });

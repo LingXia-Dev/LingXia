@@ -1,8 +1,9 @@
 import { useAbortSignal, useChannel, useEvery, useLocal, useRef, useTimer } from '@lingxia/view';
 import type { HuapingChannelAction } from '../channel';
 import { newId } from '../edit/create';
-import { type DrawingOp, applyOps, asKnown } from '../schema/ops';
+import { type Applied, type DrawingOp, applyOps, asKnown } from '../schema/ops';
 import type { Drawing, Problem } from '../schema/types';
+import { beginning, goOn, leftOf } from '../source/began';
 import { applyPersons } from '../source/late';
 import { overLimit } from '../source/limits';
 import { type Change, changeOf, harmOf, missingFrom, othersWork, takingBack } from '../source/net';
@@ -30,6 +31,8 @@ interface Pending {
   /** The drawing it was made on and what it gave; still right when nothing else landed in between. */
   readonly base: Drawing;
   readonly result: Drawing;
+  readonly touched: Applied['touched'];
+  readonly inverse: Applied['inverse'];
 }
 
 export interface AgentBatch {
@@ -273,7 +276,12 @@ export function useDrawing(action: HuapingChannelAction, key: string, role: Chan
     if (!base) return;
     model.current.pending = model.current.pending.map(item => {
       const on = base!;
-      const next = item.base === on ? item : { ...item, base: on, result: applyPersons(on, item.ops, item.at).drawing };
+      if (item.base === on) {
+        base = item.result;
+        return item;
+      }
+      const { drawing: result, touched, inverse } = applyPersons(on, item.ops, item.at);
+      const next = { ...item, base: on, result, touched, inverse };
       base = next.result;
       return next;
     });
@@ -416,7 +424,8 @@ export function useDrawing(action: HuapingChannelAction, key: string, role: Chan
           let ids: readonly string[] = [];
           // Drawn or accepted elsewhere: what was taken back here before it stays so.
           if (message.origin.kind === 'person' && !message.takesBack && !current.pending.some(({ id }) => id === message.id)) current.undone = [];
-          if (first?.id === message.id && first.base === current.confirmed && !message.lenient) {
+          // With more ops than were sent, Logic made something else of it.
+          if (first?.id === message.id && first.base === current.confirmed && !message.lenient && message.ops.length === first.ops.length) {
             current.confirmed = first.result;
             current.pending = current.pending.slice(1);
           } else {
@@ -548,13 +557,13 @@ export function useDrawing(action: HuapingChannelAction, key: string, role: Chan
     for (const part of parts) {
       const base = now()!;
       const at = epochNow();
-      const { drawing: result, problems, touched } = isAgain ? applyPersons(base, part, at) : applyOps(base, part, { at });
+      const { drawing: result, problems, touched, inverse } = isAgain ? applyPersons(base, part, at) : applyOps(base, part, { at });
       const problem = problems[0] ?? overLimit(result, base, touched);
       if (problem) {
         current.pending = before;
         return problem;
       }
-      current.pending = [...current.pending, { id: newId(), step, ops: part, at, base, result, seen: current.seen, page: current.page }];
+      current.pending = [...current.pending, { id: newId(), step, ops: part, at, base, result, touched, inverse, seen: current.seen, page: current.page }];
     }
     return null;
   };
@@ -565,6 +574,15 @@ export function useDrawing(action: HuapingChannelAction, key: string, role: Chan
     let from = pending.length;
     while (from > 0 && pending[from - 1].step === last.step && !tried.has(pending[from - 1].id)) from -= 1;
     return from && last && pending[from - 1]?.step === last.step ? [] : pending.slice(from);
+  };
+  /** Takes a step off that was gone on with until nothing was left of it. One that Logic hears of it takes off itself. */
+  const dropEmpty = () => {
+    const { current } = model;
+    const step = current.isServed ? [] : unsentStep();
+    if (step.length < 2) return;
+    const began = beginning(step[0].base);
+    for (const { base, touched, inverse } of step) goOn(began, base, { touched, inverse });
+    if (leftOf(began, step[step.length - 1].result)) current.pending = current.pending.slice(0, -step.length);
   };
   /** Undo while Logic does not answer: what was drawn since is all the page can take back. And redo of that, then or later. */
   const turnHere = (direction: 'undo' | 'redo') => {
@@ -627,7 +645,10 @@ export function useDrawing(action: HuapingChannelAction, key: string, role: Chan
       if (!ops.length || !now()) return null;
       const { current } = model;
       const problem = add(step, [ops]);
-      if (!problem) current.undone = [];
+      if (!problem) {
+        current.undone = [];
+        dropEmpty();
+      }
       current.problem = problem;
       // Much is shown first: to write it out for the way takes longer than a frame.
       if (ops.length > MANY || (ops[0].op === 'add' && ops[0].elements.length > MANY)) sending.after(1, () => pump());

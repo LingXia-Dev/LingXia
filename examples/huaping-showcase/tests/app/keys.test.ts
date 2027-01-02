@@ -29,6 +29,22 @@ test('arrow keys nudge, with Shift further, and a run of them is one step to und
   await board.until(elements => byId(elements, 'a').x === 2, 'and one redo brings them again');
 });
 
+test('arrow keys that end where they began leave no step: undo takes back the move before', async t => {
+  if (await isTouch(t)) t.skip('needs a hardware keyboard');
+  const board = await openBoard(t, three());
+  // By the outline, clear of the handles. It is picked on the way: a tap before would make two.
+  await board.move([30, 0], [41.3, 53.7]);
+  const { x } = byId(await board.until(elements => byId(elements, 'a').y !== 0, 'it was moved'), 'a');
+  expect(x).not.toBe(0);
+  // In one go: after a rest they would be steps of their own.
+  await board.key('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft');
+  await board.saved();
+  await board.until(elements => byId(elements, 'a').x === x, 'it is back, to the last digit');
+  await board.key('Mod+Z');
+  await board.until(elements => byId(elements, 'a').x === 0, 'one undo takes the move back');
+  await expect(board.part('undo')).toBeDisabled();
+});
+
 test('a flow is written without the mouse: Tab goes on, or makes the next step', async t => {
   if (await isTouch(t)) t.skip('needs a hardware keyboard');
   const board = await openBoard(t, pair());

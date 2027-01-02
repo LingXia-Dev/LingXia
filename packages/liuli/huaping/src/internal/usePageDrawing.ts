@@ -4,6 +4,7 @@ import { emptyDrawing, parseDrawing, picturesMissing } from '../schema/parse';
 import { type DrawingOp, applyOps } from '../schema/ops';
 import { withoutEdits } from '../schema/originals';
 import type { Drawing, Problem } from '../schema/types';
+import { type Began, beganBefore, beginning, goOn, leftOf } from '../source/began';
 import { isTooLarge, overLimit } from '../source/limits';
 import { report } from '../source/report';
 import type { BoardProblem, DraftState } from '../source/types';
@@ -60,6 +61,8 @@ export function usePageDrawing(initial: DrawingValue | undefined, { onChange, on
     on.onLeave?.();
     void handOver();
   };
+  /** How the drawing was before the last step that was done, as long as that is the last. */
+  const latest = useRef<{ readonly step: Step; readonly began: Began } | null>(null);
   const model = useRef<{ first: Drawing | null; drawing: Drawing | null; done: Step[]; undone: Step[]; problem: BoardProblem | null; unreadable: number; repaired: number; missing: number; isTooLarge: boolean; hasFailed: boolean; told: number; answered: number; failure: Failure | null; /** What the page has by `onOps`. */ given: Drawing | null; /** It has no answer yet, or a refusal. */ part: Part | null; /** The page has only a part of the last change. */ hasMore: boolean; handing: Promise<Failure | null> | null; lostWords: string | null; /** The board shows that the page has not answered yet. */ isShownAhead: boolean } | null>(null);
   // Taken once, when it comes; from then on the editor keeps it.
   if (!model.current || (!model.current.first && !model.current.hasFailed && initial !== null)) {
@@ -125,11 +128,12 @@ export function usePageDrawing(initial: DrawingValue | undefined, { onChange, on
     return failure === null;
   };
   const history = () => ({ canUndo: current.done.length > 0, canRedo: current.undone.length > 0 });
-  const run = (ops: readonly DrawingOp[], lenient = false, isBack = false) => {
+  const run = (ops: readonly DrawingOp[], lenient = false, isBack = false, began?: Began) => {
     const before = current.drawing!;
     const { drawing, inverse, problems, touched } = applyOps(before, ops, { at: epochNow(), lenient });
     current.problem = problems[0] ?? (lenient ? null : overLimit(drawing, before, touched));
     if (current.problem) return null;
+    if (began) goOn(began, before, { touched, inverse });
     current.drawing = isBack ? withoutEdits(before, drawing, [inverse]) : drawing;
     return inverse;
   };
@@ -157,11 +161,19 @@ export function usePageDrawing(initial: DrawingValue | undefined, { onChange, on
     commit(ops, id = newId()) {
       if (!ops.length || !current.drawing) return null;
       const was = current.drawing;
-      const inverse = run(ops);
+      const last = current.done[current.done.length - 1];
+      const isMore = last?.id === id;
+      const began = !isMore ? beginning(was) : latest.current?.step === last ? latest.current.began : beganBefore(was, last.inverses);
+      const inverse = run(ops, false, false, began);
       if (inverse?.length) {
-        const last = current.done[current.done.length - 1];
-        if (last?.id === id) current.done[current.done.length - 1] = { id, inverses: [inverse, ...last.inverses] };
+        const rest = isMore ? leftOf(began, current.drawing) : null;
+        // Gone on with until nothing is left of it, it is no step: undo would do nothing.
+        if (rest) {
+          if (rest.length) run(rest);
+          current.done.pop();
+        } else if (isMore) current.done[current.done.length - 1] = { id, inverses: [inverse, ...last.inverses] };
         else current.done = [...current.done, { id, inverses: [inverse] }].slice(-MOST_STEPS);
+        latest.current = rest ? null : { step: current.done[current.done.length - 1], began };
         current.undone = [];
       }
       show();
