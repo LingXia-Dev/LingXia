@@ -597,7 +597,7 @@ test('scrollable: a long document builds only the rows near the screen, and a ju
   const screen = await renderPage(linked => longPage(linked));
   const list = () => screen.getByTestId('r-list');
   const keys = String(list().props.listItemKeys).split(',');
-  assert.deepEqual([keys.length, keys[0], keys[701]], [801, '#head', 'b700'], 'the title row, then every block by its id');
+  assert.deepEqual([keys.length, keys[0], keys[701]], [802, '#head', 'b700'], 'the title row, every block by its id, the end mark');
   const first = builtBlocks(screen.nodes);
   assert.ok(first.length < 40, `a window of blocks, not 800 (built ${first.length})`);
   assert.equal(screen.lastRender().components < 40, true);
@@ -611,6 +611,35 @@ test('scrollable: a long document builds only the rows near the screen, and a ju
   screen.host.__lingxiaCommit();
   assert.ok(rows.some(n => n.testId === 'r-block-b700'), 'block 700 shows');
   assert.ok(builtBlocks(rows).length < 10);
+});
+
+test('scrollable: a long document says where it ends, while its end shows; one that fits says nothing', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const { decode } = await import('@lingxia/view/testing/wire');
+  const screen = await renderPage(linked => longPage(linked));
+  const list = () => screen.getByTestId('r-list');
+  const shown = (...rows) => screen.visible(list(), rows.map(([index, top]) => ({ index, ratio: 1, top })));
+  const isMarked = () => {
+    const rows = decode(screen.host.__lingxiaPrepareWindows({ [list().props.listId]: { start: 795, end: 802, leading: 795 * 60, trailing: 0 } }));
+    screen.host.__lingxiaCommit();
+    const row = rows.find(n => n.children?.some(child => child.testId === 'r-end'));
+    const isSeen = row.children[0].props.opacity !== 0;
+    assert.equal(Boolean(row.props.ariaHidden), !isSeen, 'heard only when seen');
+    return isSeen;
+  };
+  shown([0, 0], [1, 40], [801, 600]);
+  assert.equal(isMarked(), false, 'start and end at once: it fits');
+  shown([1, -40], [801, 620]);
+  assert.equal(isMarked(), false, 'only the mark made it scroll');
+  shown([800, 500], [801, 620]);
+  assert.equal(isMarked(), true, 'scrolled there');
+  const drawn = screen.nodes;
+  shown([800, 480], [801, 600]);
+  assert.ok(screen.nodes === drawn, 'a step that changes nothing draws nothing');
+  shown([799, 500], [800, 620]);
+  assert.equal(isMarked(), false, 'the document grew');
+  shown([1, -900], [801, 620]);
+  assert.equal(isMarked(), true, 'one tall block, scrolled');
 });
 
 test('scrollable: the list reports by row key; dwell and position follow it', async () => {

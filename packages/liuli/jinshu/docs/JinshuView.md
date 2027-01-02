@@ -245,7 +245,7 @@ export function WithOutline() {
 | `hasFind` | `boolean` | `true` | Finding words with `Mod+F` or `nav.openFind()`: every match is tinted, and Enter goes to the next. |
 | `hasTitle` | `boolean` | `true` | Shows the document's title above its blocks. |
 | `contentWidth` | `JinshuViewContentWidth` | `'prose'` | `prose` keeps the blocks to a 65-character reading measure; `full` fills the container. |
-| `scrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |
+| `scrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Scrolled to its end, it says so under the last block; one that fits says nothing. Text selection reaches only the blocks built. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -276,6 +276,7 @@ export function WithOutline() {
 | file | `<view>` | no | A file card: type badge, name, pages, size, and Download. |
 | columns | `<view>` | no | Blocks side by side; stacked on a phone or at a large text size. |
 | customBlock | `<view>` | no | A custom block the app gave no renderer for: its fallback text in a dashed box. |
+| endMark | `<text>` | no | With `scrollable`: a quiet line under the last block that says the document ends there. One that fits the screen shows none. |
 
 ## What an app may override
 

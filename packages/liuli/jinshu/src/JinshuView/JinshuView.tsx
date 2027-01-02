@@ -145,7 +145,7 @@ export type JinshuViewProps = JinshuViewSubject & {
   /**
    * Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded
    * height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav`
-   * needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. @default false
+   * needs no `onVisibleChange` given anywhere. Scrolled to its end, it says so under the last block; one that fits says nothing. Text selection reaches only the blocks built. @default false
    */
   readonly scrollable?: boolean;
   readonly className?: string;
@@ -167,11 +167,14 @@ interface ListOpen {
   readonly anchor?: { readonly index: number; readonly align: 'start' };
 }
 
-// The row before the blocks: title and resume. Not a block id, which never holds `#`.
+// The rows around the blocks: title and resume, and the end mark. Not block ids, which never hold `#`.
 const HEAD = Object.freeze({ id: '#head' });
-type Row = typeof HEAD | JinshuBlock;
+const END = Object.freeze({ id: '#end' });
+type Row = typeof HEAD | typeof END | JinshuBlock;
 const NO_ROWS: readonly Row[] = Object.freeze([]);
 const HEAD_SHAPE = shape({ nodes: 12, px: 60 });
+const END_PX = 76;
+const END_SHAPE = shape({ nodes: 2, px: END_PX });
 const EMPTY_RESUME_MEDIA: Readonly<Record<string, ResumeMedia>> = Object.freeze({});
 
 interface DocViewIndex {
@@ -179,6 +182,8 @@ interface DocViewIndex {
   readonly topIds: ReadonlySet<string>;
   readonly indexOf: ReadonlyMap<string, number>;
   readonly rows: readonly Row[];
+  /** With the end mark, for a reader that scrolls itself. */
+  readonly scrolledRows: readonly Row[];
   readonly images: readonly Extract<JinshuBlock, { type: 'image' }>[];
 }
 
@@ -200,6 +205,7 @@ function docIndexOf(doc: JinshuDocument): DocViewIndex {
     topIds,
     indexOf,
     rows: Object.freeze([HEAD, ...doc.blocks]),
+    scrolledRows: Object.freeze([HEAD, ...doc.blocks, END]),
     images: listBlocks(doc, 'image'),
   };
   docIndices.set(doc, cached);
@@ -367,6 +373,7 @@ function ControlledJinshuView({
   const lightboxOpen = useLocal(false);
   const lightboxIndex = useLocal(0);
   const resumeDismissed = useLocal(false);
+  const isEndMarked = useLocal(false);
   const openedAt = useLocal('');
   // Without a nav, an in-page link's target, so a fold holding it opens.
   const ownTarget = useLocal<string | null>(null);
@@ -547,17 +554,18 @@ function ControlledJinshuView({
     const hits = found?.byBlock.get(block.id);
     return hits ? markedBlock(block, hits, currentHit?.blockId === block.id ? currentHit : undefined) : block;
   };
+  const docRows = scrollable ? docIdx.scrolledRows : docIdx.rows;
   // The matches' marks take nodes too.
-  if (found && (markedRows.current?.rows !== docIdx.rows || markedRows.current.byBlock !== found.byBlock || markedRows.current.current !== currentHit)) {
-    markedRows.current = { rows: docIdx.rows, byBlock: found.byBlock, current: currentHit, marked: docIdx.rows.map(row => (row === HEAD ? row : shownBlock(row as JinshuBlock))) };
+  if (found && (markedRows.current?.rows !== docRows || markedRows.current.byBlock !== found.byBlock || markedRows.current.current !== currentHit)) {
+    markedRows.current = { rows: docRows, byBlock: found.byBlock, current: currentHit, marked: docRows.map(row => (row === HEAD || row === END ? row : shownBlock(row as JinshuBlock))) };
   }
-  const allRows = found ? markedRows.current!.marked : docIdx.rows;
+  const allRows = found ? markedRows.current!.marked : docRows;
   const screen = screenOf(env, contentWidth === 'full', customNodesOf(customBlocks));
   const targetTop = target ? topLevelBlockId(doc, target) : undefined;
   const opened = openedIn(openedMemo, presses, [targetTop ? doc.blocks[docIdx.indexOf.get(targetTop) ?? -1] : undefined], target ? [target] : []);
   const scale = scaleOf(load, screen);
   if (planned.current?.rows !== allRows || planned.current.screen !== screen || planned.current.opened !== opened || planned.current.scale !== scale) {
-    planned.current = { rows: allRows, screen, opened, scale, plan: planRows(allRows.map(row => (row === HEAD ? HEAD_SHAPE : shapeOf(row as JinshuBlock, screen))), screen, { opened, scale, frame: READER_FRAME, most: MOST_SHOWN, isTold: scrollable, last: planned.current?.plan }) };
+    planned.current = { rows: allRows, screen, opened, scale, plan: planRows(allRows.map(row => (row === HEAD ? HEAD_SHAPE : row === END ? END_SHAPE : shapeOf(row as JinshuBlock, screen))), screen, { opened, scale, frame: READER_FRAME, most: MOST_SHOWN, isTold: scrollable, last: planned.current?.plan }) };
   }
   const { plan } = planned.current;
   // What a press opens changes nothing else on a page that holds it all.
@@ -813,16 +821,23 @@ function ControlledJinshuView({
       live.opened = { key: openAt, anchor: row > 0 ? { index: row, align: 'start' } : live.opened?.anchor };
     }
     const measure = contentWidth === 'full' ? r.rows.wide : r.rows.measure;
-    const { indexOf, rows } = docIdx;
+    const { indexOf } = docIdx;
     return (
       <view {...region} data-testid={testId} className={cx(rootClass, region && r.root.focus, className)}>
         {topBar && <view className={r.rows.row}><view className={measure}>{topBar}</view></view>}
         <List
-          items={rows}
+          items={docRows}
           getKey={row => row.id}
           renderItem={(row, index) => {
             if (near.formOf(index) === 'box') return near.box(index);
             if (row === HEAD) return <view className={r.rows.row}><view className={measure}>{renderTitle()}{renderResumeBar()}</view></view>;
+            if (row === END) {
+              return (
+                <view className={r.rows.row} aria-hidden={!isEndMarked.value}>
+                  <text className={cx(r.endMark.base, !isEndMarked.value && r.endMark.hidden)} data-testid={testId && `${testId}-end`}>{jinshuText('@jinshu.view.end')}</text>
+                </view>
+              );
+            }
             const block = row as JinshuBlock;
             const mark = markByBlock.get(block.id);
             return (
@@ -838,6 +853,10 @@ function ControlledJinshuView({
           anchor={live.opened.anchor}
           onVisibleChange={event => {
             near.onVisibleChange(event);
+            // None for a document that fits, even where the mark's own room makes it scroll.
+            const isStartShown = event.items.some(item => item.index !== undefined && item.index <= 1 && item.top > -END_PX);
+            const isEnd = !isStartShown && event.items.some(item => item.index === allRows.length - 1);
+            if (isEndMarked.value !== isEnd) isEndMarked.set(isEnd);
             (nav ? nav.onVisibleChange : onShown)?.(event);
           }}
           data-testid={testId && `${testId}-list`}

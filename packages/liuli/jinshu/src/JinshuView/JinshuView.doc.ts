@@ -37,6 +37,7 @@ export const doc: ComponentDoc = {
     { part: 'file', required: false, description: 'A file card: type badge, name, pages, size, and Download.' },
     { part: 'columns', required: false, description: 'Blocks side by side; stacked on a phone or at a large text size.' },
     { part: 'customBlock', required: false, description: 'A custom block the app gave no renderer for: its fallback text in a dashed box.' },
+    { part: 'endMark', required: false, description: 'With `scrollable`: a quiet line under the last block that says the document ends there. One that fits the screen shows none.' },
   ],
   accessibility: {
     pattern: null,

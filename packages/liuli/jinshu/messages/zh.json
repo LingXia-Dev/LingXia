@@ -1502,6 +1502,9 @@
   "@jinshu.view.file.pages": {
     "defaultMessage": "{count}页"
   },
+  "@jinshu.view.end": {
+    "defaultMessage": "已经到底了"
+  },
   "@jinshu.view.fromStart": {
     "defaultMessage": "从头开始阅读"
   },
