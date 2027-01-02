@@ -1332,56 +1332,20 @@ final class LxAppViewController: UIViewController, ObservableObject {
         guard LxAppCore.currentAppId == appId else { return }
 
         let currentPath = path ?? LxAppCore.getCurrentPath()
-        let shouldUseTransparent = shouldUseTransparentMode(for: appId, path: currentPath)
+        // Nothing lies behind the window: a clear one shows black wherever the page is moved aside.
+        setOpaqueBackgrounds()
 
-        if shouldUseTransparent {
-            setCompleteTransparency()
+        if shouldUseTransparentMode(for: appId, path: currentPath) {
+            if let navBar = globalNavigationBar {
+                navBar.backgroundColor = UIColor.clear
+                navBar.layer.backgroundColor = UIColor.clear.cgColor
+                navBar.isOpaque = false
+            }
             #if !LINGXIA_NO_WEBVIEW
             if let webView = getCurrentWebView() {
                 configureWebView(webView)
             }
             #endif
-        } else {
-            setOpaqueBackgrounds()
-        }
-    }
-
-    private func setCompleteTransparency() {
-        // Main view controller view
-        view.backgroundColor = UIColor.clear
-        view.isOpaque = false
-        view.layer.backgroundColor = UIColor.clear.cgColor
-
-        // Root container
-        if let rootContainer = rootContainer {
-            rootContainer.backgroundColor = UIColor.clear
-            rootContainer.isOpaque = false
-            rootContainer.layer.backgroundColor = UIColor.clear.cgColor
-        }
-
-        // WebView container
-        if let webViewContainer = webViewContainer {
-            webViewContainer.backgroundColor = UIColor.clear
-            webViewContainer.isOpaque = false
-            webViewContainer.layer.backgroundColor = UIColor.clear.cgColor
-        }
-
-        // Window transparency
-        if !isSheetHosted, let window = view.window {
-            window.backgroundColor = UIColor.clear
-            window.isOpaque = false
-        }
-
-        // Navigation controller transparency
-        if let navController = navigationController {
-            navController.view.backgroundColor = UIColor.clear
-            navController.view.isOpaque = false
-        }
-
-        if let navBar = globalNavigationBar {
-            navBar.backgroundColor = UIColor.clear
-            navBar.layer.backgroundColor = UIColor.clear.cgColor
-            navBar.isOpaque = false
         }
     }
 
@@ -1397,10 +1361,6 @@ final class LxAppViewController: UIViewController, ObservableObject {
         webViewContainer?.isOpaque = true
         webViewContainer?.layer.backgroundColor = canvas.cgColor
 
-        // setCompleteTransparency changes these host containers too. Restore
-        // them when the destination page owns a native navbar; otherwise the
-        // navbar's asynchronous SwiftUI redraw can reveal the black compositor
-        // backing left behind the transparent window.
         if !isSheetHosted, let window = view.window {
             window.backgroundColor = canvas
             window.isOpaque = true
@@ -1490,7 +1450,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     private func restylePage() {
-        if activeGpuView != nil || view.isOpaque { setOpaqueBackgrounds() }
+        setOpaqueBackgrounds()
         #if !LINGXIA_NO_WEBVIEW
         pullToRefreshHelper?.restyle()
         #endif
@@ -2024,9 +1984,6 @@ final class LxAppViewController: UIViewController, ObservableObject {
             targetWebView.scrollView.backgroundColor = canvas
             targetWebView.layer.backgroundColor = canvas.cgColor
 
-            // The outgoing custom-navbar page may have cleared the host window.
-            // Restore every backing layer for the transition; the destination
-            // styling is reapplied when attachment is finalized.
             setOpaqueBackgrounds()
 
             // The content swap below moves (or hides) the shared bar for the
