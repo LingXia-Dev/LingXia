@@ -29,7 +29,6 @@ pub struct TabBarState {
     pub selected_color: u32,
     pub background_color: u32,
     pub border_style: u32,
-    pub position: TabBarPosition,
     pub dimension: i32,
     pub is_visible: bool,
     pub items: Vec<TabItem>,
@@ -37,14 +36,6 @@ pub struct TabBarState {
     /// First item the compact strip folds into its overflow menu, or -1 when
     /// every item has a slot of its own.
     pub overflow_start_index: i32,
-}
-
-/// NAPI-compatible TabBar position enum
-#[napi]
-pub enum TabBarPosition {
-    Bottom = 0,
-    Left = 1,
-    Right = 2,
 }
 
 /// NAPI-compatible UI event type enum
@@ -806,7 +797,6 @@ fn get_tab_bar(appid: String) -> Option<TabBarState> {
                     .divider_color
                     .map(|color| color.argb())
                     .unwrap_or(0),
-                position: TabBarPosition::Bottom,
                 dimension: 72,
                 is_visible: lxapp.tabbar_visible_now(),
                 items,

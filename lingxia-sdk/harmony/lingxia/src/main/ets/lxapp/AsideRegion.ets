@@ -1,8 +1,11 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { window } from '@kit.ArkUI';
+import { display, window } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { Lingxia } from '../app/Lingxia';
+import { observeFoldStatus } from '../view/GpuFoldAdapter';
+import { REGULAR_MIN, isRegularWidth, systemInsets } from './tabBarGeometry';
 import { HostPalette, hostRolesRevision } from './HostRole';
 import { asideCommand, getCurrentLxapp, getLxAppInfo, getTabBar, LxAppInfo, TabBarState } from 'liblingxia.so';
 
@@ -11,7 +14,6 @@ const TAG = 'LingXia.Aside';
 
 const STATE_KEY = 'lxAsideState';
 const RATIO_KEY = 'lxAsideDockRatio';
-const COMPACT_MAX_VP = 600;
 const STRIP_VP = 44;
 const TAB_VP = 32;
 const CONTROL_VP = 36;
@@ -78,9 +80,10 @@ export interface AsideState {
   /** The panel's strip and content, clear of a side cutout or navigation bar. */
   innerX: number;
   innerWidth: number;
-  /** The tongue's hit box on the window's right: flush where the edge is clear, else at the safe edge. */
+  /** The tongue's hit box, flush with the edge where clear. */
   tongueX: number;
   tongueY: number;
+  tongueWidth: number;
   stripTop: number;
   contentTop: number;
   height: number;
@@ -96,6 +99,15 @@ export interface AsideState {
   /** The app's accent, which the tongue takes. */
   accent: string;
   windowWidth: number;
+  /** A regular window on a large screen: its tabs float in any presentation. */
+  large: boolean;
+  /** Window insets before subtracting each container's origin. */
+  insetTop: number;
+  insetLeft: number;
+  insetRight: number;
+  insetBottom: number;
+  /** The part of the bottom that is system buttons, tapped rather than swiped. */
+  insetButtons: number;
   /** In the scheme of the lxapp on screen, which the panel's chrome takes. */
   colors: AsidePalette;
 }
@@ -157,6 +169,22 @@ export function placeTongue(length: number, blocked: number[][], start: number, 
   return found ? best : null;
 }
 
+const CAPABILITY_NOT_SUPPORTED = 801;
+
+/**
+ * The tongue's top, null where the edge holds none, and its width. Tabs standing at its edge from
+ * `tabs[0]` to `tabs[1]` block it too; when they fill the edge it lies over them, never wide, so a
+ * touch's room is left of every cell.
+ */
+export function fitTongue(length: number, blocked: number[][], tabs: number[] | null, start: number, end: number,
+  count: number): [number | null, number] {
+  const clear = tabs === null ? null
+    : placeTongue(length, blocked.concat([tabs]), start, end, TONGUE_HIT_H_VP, TONGUE_MARGIN_VP);
+  const at = clear ?? placeTongue(length, blocked, start, end, TONGUE_HIT_H_VP, TONGUE_MARGIN_VP);
+  const wide = count > 1 && (tabs === null || clear !== null);
+  return [at, wide ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP];
+}
+
 // fillColor repaints only SVG fills and the design icons are strokes; a SRC_IN
 // matrix recolors any art, like a template image. Takes '#AARRGGBB'.
 function iconTint(color: string): ColorFilter {
@@ -208,6 +236,7 @@ function emptyState(): AsideState {
     innerWidth: 0,
     tongueX: 0,
     tongueY: 0,
+    tongueWidth: 0,
     stripTop: 0,
     contentTop: 0,
     height: 0,
@@ -221,6 +250,12 @@ function emptyState(): AsideState {
     tongueTitle: '',
     accent: DEFAULT_ACCENT,
     windowWidth: 0,
+    large: false,
+    insetTop: 0,
+    insetLeft: 0,
+    insetRight: 0,
+    insetBottom: 0,
+    insetButtons: 0,
     colors: PALETTE.of(false, hostRolesRevision())
   };
 }
@@ -257,12 +292,20 @@ export class AsideRegionModel {
   private static width: number = 0;
   private static height: number = 0;
   private static statusTop: number = 0;
+  private static insetTop: number = 0;
   private static insetLeft: number = 0;
   private static insetRight: number = 0;
   private static insetBottom: number = 0;
+  private static insetButtons: number = 0;
   /** Stretches of the right edge, top to bottom in vp, that a cutout or system bar covers. */
   private static rightBlocks: number[][] = [];
   private static ratio: number = DEFAULT_RATIO;
+  private static regular: boolean = false;
+  /** The window as the system last sized it; a window with a title bar is larger than its content. */
+  private static windowSize: number[] = [0, 0];
+  /** Top and bottom of the tabs standing at the tongue's edge. */
+  private static tabs: number[] | null = null;
+  private static tabsOwner: string = '';
 
   static emptyState(): AsideState {
     return emptyState();
@@ -294,7 +337,7 @@ export class AsideRegionModel {
     }
     return state.tongueShown ? {
       x: state.tongueX, y: state.tongueY,
-      width: state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP, height: TONGUE_HIT_H_VP
+      width: state.tongueWidth, height: TONGUE_HIT_H_VP
     } : NO_FRAME;
   }
 
@@ -313,6 +356,7 @@ export class AsideRegionModel {
     AsideRegionModel.insetBottom = insetBottom;
     AsideRegionModel.rightBlocks = rightBlocks;
     AsideRegionModel.width = width;
+    AsideRegionModel.regular = isRegularWidth(width, AsideRegionModel.regular);
     AsideRegionModel.height = height;
     AsideRegionModel.statusTop = statusTop;
     AsideRegionModel.insetLeft = insetLeft;
@@ -323,54 +367,168 @@ export class AsideRegionModel {
   /** The region's area, the whole window, changed. */
   static areaChanged(area: Area): void {
     AsideRegionModel.areaTop = Math.max(0, Math.round(Number(area.globalPosition?.y ?? 0)));
+    AsideRegionModel.watchWindow();
     AsideRegionModel.setWindow(Number(area.width) || 0, Number(area.height) || 0, AsideRegionModel.statusTop,
       AsideRegionModel.insetLeft, AsideRegionModel.insetRight, AsideRegionModel.insetBottom,
       AsideRegionModel.rightBlocks);
+  }
+
+  /** Follows the window's size and insets, from before its first layout. */
+  static watchWindow(): void {
     try {
       const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
       if (win === undefined) {
         return;
       }
+      if (AsideRegionModel.insetsWindow !== null && AsideRegionModel.insetsWindow !== win) {
+        AsideRegionModel.unwatchWindow();
+      }
+      if (AsideRegionModel.width <= 0) {
+        const rect = win.getWindowProperties().windowRect;
+        AsideRegionModel.windowSize = [px2vp(rect.width), px2vp(rect.height)];
+        AsideRegionModel.width = AsideRegionModel.windowSize[0];
+        AsideRegionModel.height = AsideRegionModel.windowSize[1];
+        AsideRegionModel.regular = isRegularWidth(AsideRegionModel.width, false);
+        AsideRegionModel.publish();
+      }
       AsideRegionModel.readInsets(win);
       if (AsideRegionModel.insetsWindow !== win) {
-        AsideRegionModel.insetsWindow?.off('avoidAreaChange', AsideRegionModel.insetsChanged);
         // After a rotation the window may answer with the old insets until it tells of the new ones.
         win.on('avoidAreaChange', AsideRegionModel.insetsChanged);
+        win.on('windowSizeChange', AsideRegionModel.windowSized);
         AsideRegionModel.insetsWindow = win;
+        AsideRegionModel.unwatchFold = observeFoldStatus(AsideRegionModel.displayChanged);
+        display.on('change', AsideRegionModel.displayChanged);
       }
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
     }
   }
 
+  private static unwatchFold: (() => void) | null = null;
+  private static readonly displayChanged = (): void => {
+    AsideRegionModel.rereadInsets();
+    AsideRegionModel.publish();
+  };
+
+  /** The window goes: the next one is measured from nothing. */
+  static unwatchWindow(): void {
+    const win = AsideRegionModel.insetsWindow;
+    AsideRegionModel.insetsWindow = null;
+    try {
+      win?.off('avoidAreaChange', AsideRegionModel.insetsChanged);
+    } catch (_) {
+      // A destroyed window has dropped it.
+    }
+    try {
+      win?.off('windowSizeChange', AsideRegionModel.windowSized);
+    } catch (_) {
+      // A destroyed window has dropped it.
+    }
+    try {
+      display.off('change', AsideRegionModel.displayChanged);
+    } catch (_) {
+      // Never subscribed.
+    }
+    AsideRegionModel.unwatchFold?.();
+    AsideRegionModel.unwatchFold = null;
+    AsideRegionModel.width = 0;
+    AsideRegionModel.height = 0;
+    AsideRegionModel.windowSize = [0, 0];
+    AsideRegionModel.regular = false;
+    AsideRegionModel.tabs = null;
+    AsideRegionModel.mediaFullscreen = false;
+  }
+
+  /** Ahead of the layout for the new size, so that one layout places the bars and the page. */
+  private static readonly windowSized: (size: window.Size) => void = (size: window.Size): void => {
+    const last = AsideRegionModel.windowSize;
+    AsideRegionModel.windowSize = [px2vp(size.width), px2vp(size.height)];
+    const filled = Math.abs(last[0] - AsideRegionModel.width) < 1 && Math.abs(last[1] - AsideRegionModel.height) < 1;
+    if (filled && size.width > 0 && size.height > 0) {
+      AsideRegionModel.setWindow(AsideRegionModel.windowSize[0], AsideRegionModel.windowSize[1],
+        AsideRegionModel.statusTop, AsideRegionModel.insetLeft, AsideRegionModel.insetRight,
+        AsideRegionModel.insetBottom, AsideRegionModel.rightBlocks);
+    }
+  };
+
+  /** Tabs of `owner` stand from `top` to `bottom` at the window's right; the tongue keeps clear of them. */
+  static setTabs(owner: string, top: number, bottom: number): void {
+    const was = AsideRegionModel.tabs;
+    AsideRegionModel.tabsOwner = owner;
+    if (was !== null && was[0] === top && was[1] === bottom) {
+      return;
+    }
+    AsideRegionModel.tabs = [top, bottom];
+    AsideRegionModel.publish();
+  }
+
+  static dropTabs(owner: string): void {
+    if (AsideRegionModel.tabs !== null && AsideRegionModel.tabsOwner === owner) {
+      AsideRegionModel.tabs = null;
+      AsideRegionModel.publish();
+    }
+  }
+
+  /** The screen may still tell its folded size when the window has unfolded, so either counts. */
+  private static isLargeScreen(): boolean {
+    let screen = 0;
+    try {
+      const shown = display.getDefaultDisplaySync();
+      screen = Math.min(shown.width, shown.height) / shown.densityPixels;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `no display size: ${error}`);
+    }
+    return Math.max(screen, Math.min(AsideRegionModel.width, AsideRegionModel.height)) >= REGULAR_MIN;
+  }
+
   private static areaTop: number = 0;
   private static insetsWindow: window.Window | null = null;
   private static readonly insetsChanged: (options: window.AvoidAreaOptions) => void =
-    (_options: window.AvoidAreaOptions): void => {
-      try {
-        if (AsideRegionModel.insetsWindow !== null) {
-          AsideRegionModel.readInsets(AsideRegionModel.insetsWindow);
-        }
-      } catch (error) {
-        hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
+    (_options: window.AvoidAreaOptions): void => AsideRegionModel.rereadInsets();
+
+  private static rereadInsets(): void {
+    try {
+      if (AsideRegionModel.insetsWindow !== null) {
+        AsideRegionModel.readInsets(AsideRegionModel.insetsWindow);
       }
-    };
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
+    }
+  }
+
+  /** Keep the bars' space while a full-screen overlay hides them. */
+  private static barArea(win: window.Window, type: window.AvoidAreaType): window.AvoidArea {
+    try {
+      return win.getWindowAvoidAreaIgnoringVisibility(type);
+    } catch (error) {
+      if ((error as BusinessError).code !== CAPABILITY_NOT_SUPPORTED) {
+        throw error as Error;
+      }
+      return win.getWindowAvoidArea(type);
+    }
+  }
 
   private static readInsets(win: window.Window): void {
     const top = AsideRegionModel.areaTop;
-    const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const system = AsideRegionModel.barArea(win, window.AvoidAreaType.TYPE_SYSTEM);
     const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
-    const navigation = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-    const systemTop = Math.round(px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
-    AsideRegionModel.setWindow(AsideRegionModel.width, AsideRegionModel.height,
-      // The strip starts below the status bar where the region reaches under it.
-      Math.max(0, systemTop - top),
+    const navigation = AsideRegionModel.barArea(win, window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+    const insets = systemInsets(Math.round(px2vp(system.topRect.height)), Math.round(px2vp(cutout.topRect.height)),
+      top, Math.round(px2vp(navigation.bottomRect.height)), Math.round(px2vp(system.bottomRect.height)));
+    const changed = insets.rawTop !== AsideRegionModel.insetTop || insets.buttons !== AsideRegionModel.insetButtons;
+    AsideRegionModel.insetTop = insets.rawTop;
+    AsideRegionModel.insetButtons = insets.buttons;
+    AsideRegionModel.setWindow(AsideRegionModel.width, AsideRegionModel.height, insets.top,
       Math.round(px2vp(Math.max(system.leftRect.width, cutout.leftRect.width, navigation.leftRect.width))),
       Math.round(px2vp(Math.max(system.rightRect.width, cutout.rightRect.width, navigation.rightRect.width))),
-      Math.round(px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height))),
+      insets.bottom,
       [system.rightRect, cutout.rightRect, navigation.rightRect]
         .filter((rect: window.Rect) => rect.width > 0 && rect.height > 0)
         .map((rect: window.Rect): number[] => [px2vp(rect.top) - top, px2vp(rect.top + rect.height) - top]));
+    if (changed) {
+      AsideRegionModel.publish();
+    }
   }
 
   /** The lxapp on screen changed scheme. */
@@ -442,7 +600,7 @@ export class AsideRegionModel {
 
   /** Whether the window keeps the slot beside the main; a phone shows it over the main. */
   private static canDock(): boolean {
-    return Math.min(AsideRegionModel.width, AsideRegionModel.height) >= COMPACT_MAX_VP;
+    return Math.min(AsideRegionModel.width, AsideRegionModel.height) >= REGULAR_MIN;
   }
 
   /** A page shows media full screen: the panel and its tongue step aside until it ends. */
@@ -490,22 +648,13 @@ export class AsideRegionModel {
     return AsideRegionModel.clampWidth(AsideRegionModel.width * AsideRegionModel.ratio);
   }
 
-  private static isRtl(): boolean {
-    try {
-      return i18n.isRTL(i18n.System.getSystemLanguage());
-    } catch {
-      return false;
-    }
-  }
-
   /** A drag puts the divider at [x] vp from the window's left; it snaps to the middle near it. */
   static dragDividerTo(x: number): void {
     const window = AsideRegionModel.width;
     if (window <= 0) {
       return;
     }
-    const raw = AsideRegionModel.isRtl() ? x : (window - x);
-    let width = AsideRegionModel.clampWidth(raw);
+    let width = AsideRegionModel.clampWidth(window - x);
     if (Math.abs(width - window / 2) < SNAP_VP) {
       width = Math.round(window / 2);
     }
@@ -583,6 +732,14 @@ export class AsideRegionModel {
     return name.length > 0 ? name : id;
   }
 
+  private static isRtl(): boolean {
+    try {
+      return i18n.isRTL(i18n.System.getSystemLanguage());
+    } catch {
+      return false;
+    }
+  }
+
   private static publish(): void {
     const state = emptyState();
     const slot = AsideRegionModel.slot;
@@ -592,6 +749,12 @@ export class AsideRegionModel {
     const over = AsideRegionModel.isOverlay();
     state.windowWidth = width;
     state.height = height;
+    state.large = AsideRegionModel.regular && AsideRegionModel.isLargeScreen();
+    state.insetTop = AsideRegionModel.insetTop;
+    state.insetLeft = AsideRegionModel.insetLeft;
+    state.insetRight = AsideRegionModel.insetRight;
+    state.insetBottom = AsideRegionModel.insetBottom;
+    state.insetButtons = AsideRegionModel.insetButtons;
     state.colors = PALETTE.of(AsideRegionModel.dark, hostRolesRevision());
     state.shown = shown;
     state.overlay = over;
@@ -601,16 +764,14 @@ export class AsideRegionModel {
     state.maximized = slot?.maximized === true;
     state.maximizeVisible = (AsideRegionModel.canDock() && slot?.overlay !== true) || state.maximized;
     state.canResize = AsideRegionModel.canResize();
-    const rtl = AsideRegionModel.isRtl();
     if (shown) {
+      // The panel lies at the right in either direction, as its divider and tongue do.
       state.panelWidth = over ? width : AsideRegionModel.dockedWidth();
-      state.panelX = rtl ? 0 : width - state.panelWidth;
+      state.panelX = width - state.panelWidth;
       state.dockWidth = over ? 0 : state.panelWidth;
-      const startInset = rtl ? AsideRegionModel.insetRight : AsideRegionModel.insetLeft;
-      const endInset = rtl ? AsideRegionModel.insetLeft : AsideRegionModel.insetRight;
-      const leading = over ? startInset : 0;
-      state.innerX = rtl ? state.panelX + endInset : state.panelX + leading;
-      state.innerWidth = Math.max(0, state.panelWidth - leading - endInset);
+      const leading = over ? AsideRegionModel.insetLeft : 0;
+      state.innerX = state.panelX + leading;
+      state.innerWidth = Math.max(0, state.panelWidth - leading - AsideRegionModel.insetRight);
     }
     const ids = (slot?.children ?? []).filter((id: string) => AsideRegionModel.children.has(id));
     state.tabs = ids.map((id: string): AsideTab => {
@@ -619,13 +780,13 @@ export class AsideRegionModel {
     state.tongueShown = !shown && !AsideRegionModel.mediaFullscreen && !!slot?.activeChild
       && (slot?.collapsed === true || slot?.visible === false);
     state.tongueCount = ids.length;
-    const tongueWidth = state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP;
-    const offset = placeTongue(height, AsideRegionModel.rightBlocks, AsideRegionModel.statusTop + BAR_RESERVE_VP,
-      AsideRegionModel.insetBottom + BAR_RESERVE_VP, TONGUE_HIT_H_VP, TONGUE_MARGIN_VP);
-    state.tongueX = rtl
-      ? (offset === null ? AsideRegionModel.insetLeft : 0)
-      : (width - tongueWidth - (offset === null ? AsideRegionModel.insetRight : 0));
-    state.tongueY = offset ?? (height - TONGUE_HIT_H_VP) / 2;
+    const tongue = fitTongue(height, AsideRegionModel.rightBlocks, AsideRegionModel.tabs,
+      AsideRegionModel.statusTop + BAR_RESERVE_VP, AsideRegionModel.insetBottom + BAR_RESERVE_VP, ids.length);
+    state.tongueWidth = tongue[1];
+    state.tongueX = !state.large && AsideRegionModel.isRtl()
+      ? (tongue[0] === null ? AsideRegionModel.insetLeft : 0)
+      : width - tongue[1] - (tongue[0] === null ? AsideRegionModel.insetRight : 0);
+    state.tongueY = tongue[0] ?? (height - TONGUE_HIT_H_VP) / 2;
     if (state.tongueShown) {
       state.tongueTitle = AsideRegionModel.titleOf(slot?.activeChild ?? '');
       const graph = AsideRegionModel.graphAppId();
@@ -892,7 +1053,7 @@ export struct AsideRegion {
 
   @Builder
   Tongue() {
-    AsideTongue({ count: this.state.tongueCount, accent: this.state.accent, colors: this.state.colors })
+    AsideTongue({ count: this.state.tongueCount, hitWidth: this.state.tongueWidth, accent: this.state.accent, colors: this.state.colors })
       .width('100%')
       .height('100%')
       .accessibilityText(this.label('lx_aside_show_content').replace('%1$s', this.state.tongueTitle))
@@ -936,6 +1097,7 @@ struct AsideDivider {
 @Component
 struct AsideTongue {
   @Prop @Watch('redraw') count: number = 0;
+  @Prop hitWidth: number = TONGUE_HIT_W_VP;
   @Prop @Watch('redraw') accent: string = DEFAULT_ACCENT;
   @Prop @Watch('redraw') colors: AsidePalette;
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
@@ -1010,8 +1172,6 @@ struct AsideTongue {
 
   /** The middle of the tongue's face, between its slanted inner side and the window edge. */
   private faceCenter(): number {
-    const counted = this.count > 1;
-    const outer = counted ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP;
-    return (outer + outer - (counted ? 18 : 14)) / 2;
+    return this.hitWidth - (this.count > 1 ? 18 : 14) / 2;
   }
 }

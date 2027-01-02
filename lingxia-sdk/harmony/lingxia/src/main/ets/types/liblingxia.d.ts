@@ -48,15 +48,6 @@ declare module 'liblingxia.so' {
   export function onDeviceOrientationChanged(appid: string, session_id: number, value: string): boolean;
 
   /**
-   * TabBar position enum
-   */
-  export enum TabBarPosition {
-    Bottom = 0,
-    Left = 1,
-    Right = 2
-  }
-
-  /**
    * UI event type enum
    */
   export enum UiEventType {
@@ -89,7 +80,6 @@ declare module 'liblingxia.so' {
     selectedColor: number;
     backgroundColor: number;
     borderStyle: number;
-    position: TabBarPosition;
     dimension: number;
     isVisible: boolean;
     items: TabBarItem[];

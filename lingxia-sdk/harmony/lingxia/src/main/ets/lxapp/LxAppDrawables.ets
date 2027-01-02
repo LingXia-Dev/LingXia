@@ -2,7 +2,6 @@
  * Custom drawable components for LingXia navigation buttons
  */
 
-import { noteCapsuleFrame } from './capsuleGeometry';
 import { HostOverlays } from './HostOverlays';
 import { localizedString } from '../app/DisplayLanguageResources';
 
@@ -186,10 +185,10 @@ export struct CloseIcon {
  */
 @Component
 export struct CapsuleButton {
+  onFrame: (frame: number[]) => void = () => {}
   onMorePressed?: () => void
   onClosePressed?: () => void
   @Prop statusBarHeight: number = SYSTEM_STATUS_BAR_HEIGHT
-  @Prop standalone: boolean = false
   @Prop capsuleBackgroundColor: number = 0xFFFFFFFF
   @Prop capsuleForegroundColor: number = 0xFF000000
   @Prop capsuleDividerColor: number = 0xFFD1D1D6
@@ -222,18 +221,12 @@ export struct CapsuleButton {
     }
   }
 
-  /** What to add to a window or global x of this capsule's parts: both leave out the
-   *  standalone capsule's translate. Pages and automation read the capsule through it alike. */
-  private shiftX(): number {
-    return this.standalone ? STANDALONE_SHIFT_X : 0;
-  }
-
   /** Button `id`'s rect in window vp now: an ancestor moving (a sheet rising) sends no area. */
   private measure(id: string): number[] | null {
     try {
       const ui = this.getUIContext();
       const rect = ui.getComponentUtils().getRectangleById(`${this.chromeSource}-${id}`);
-      return [ui.px2vp(rect.windowOffset.x) + this.shiftX(), ui.px2vp(rect.windowOffset.y),
+      return [ui.px2vp(rect.windowOffset.x) + STANDALONE_SHIFT_X, ui.px2vp(rect.windowOffset.y),
         ui.px2vp(rect.size.width), ui.px2vp(rect.size.height)];
     } catch (_) {
       return null;
@@ -257,11 +250,7 @@ export struct CapsuleButton {
   }
 
   build() {
-    if (this.standalone) {
-      this.buildStandaloneCapsule()
-    } else {
-      this.buildInlineCapsule()
-    }
+    this.buildStandaloneCapsule()
   }
 
   @Builder
@@ -282,22 +271,7 @@ export struct CapsuleButton {
   }
 
   @Builder
-  buildInlineCapsule(): void {
-    Row() {
-      Blank()
-
-      this.buildCapsuleRow(calculateCapsuleTop(this.statusBarHeight), CAPSULE_TRAILING_MARGIN)
-    }
-    .opacity(this.underTopLayer ? 0 : 1)
-    .width('100%')
-    .height(CAPSULE_BUTTON_HEIGHT) // Just the button height, not including margin
-    .backgroundColor(COLOR_TRANSPARENT)
-    .zIndex(CAPSULE_BUTTON_Z_INDEX) // High zIndex to ensure it's always on top
-    .position({ x: 0, y: 0 }) // Position absolutely
-  }
-
-  @Builder
-  buildCapsuleRow(marginTop: number = 0, marginRight: number = 0): void {
+  buildCapsuleRow(): void {
     Row() {
       Button() {
         ThreeDotsIcon({ color: this.capsuleForegroundColor })
@@ -349,17 +323,10 @@ export struct CapsuleButton {
       width: CAPSULE_BUTTON_BORDER_WIDTH,
       color: argbColor(this.capsuleDividerColor)
     })
-    .margin({
-      top: marginTop,
-      right: marginRight
-    })
     .onAreaChange((_, area) => {
-      noteCapsuleFrame(
-        Number((area.globalPosition?.x as number) ?? 0) + this.shiftX(),
-        Number((area.globalPosition?.y as number) ?? 0),
-        Number(area.width),
-        Number(area.height)
-      )
+      // Global positions leave out the capsule's translate.
+      this.onFrame([Number((area.globalPosition?.x as number) ?? 0) + STANDALONE_SHIFT_X,
+        Number((area.globalPosition?.y as number) ?? 0), Number(area.width), Number(area.height)]);
     })
   }
 }
