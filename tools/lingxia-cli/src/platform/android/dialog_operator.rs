@@ -586,7 +586,7 @@ pub(crate) fn usb_transport(serial: &str) -> Option<bool> {
 }
 
 /// Online devices in `adb devices -l` output, each with whether adb reaches it over USB.
-/// One reading for doctor and the backend: a `usb:` field, never the serial's shape.
+/// One reading for doctor and the backend: the field of its port, never the serial's shape.
 pub(crate) fn attached_devices(listing: &str) -> Vec<(String, bool)> {
     listing
         .lines()
@@ -594,14 +594,18 @@ pub(crate) fn attached_devices(listing: &str) -> Vec<(String, bool)> {
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
             let serial = fields.next()?;
-            (fields.next() == Some("device")).then(|| {
-                (
-                    serial.to_string(),
-                    fields.any(|field| field.starts_with("usb:")),
-                )
-            })
+            (fields.next() == Some("device")).then(|| (serial.to_string(), fields.any(is_usb_port)))
         })
         .collect()
+}
+
+/// `usb:1-2.3`, or `1-2.3` from an adb that talks through libusb. A device on Wi-Fi has neither.
+fn is_usb_port(field: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    field.starts_with("usb:")
+        || field
+            .split_once('-')
+            .is_some_and(|(bus, ports)| digits(bus) && ports.split('.').all(digits))
 }
 
 pub(crate) fn usb_in_listing(listing: &str, serial: &str) -> Option<bool> {
@@ -937,5 +941,16 @@ mod tests {
         assert_eq!(usb_in_listing(listing, "gone"), None);
         let offline = "List of devices attached\nX1 offline usb:1-2 transport_id:3\n";
         assert!(attached_devices(offline).is_empty());
+    }
+
+    #[test]
+    fn a_port_without_its_usb_prefix_is_a_cable_too() {
+        let listing = "List of devices attached\n\
+            CABLE  device 0-1 product:pad model:pad device:pad transport_id:2\n\
+            HUB    device 1-4.2 product:pad model:pad device:pad transport_id:3\n\
+            10.0.0.5:5555 device product:pad model:0-1x device:pad transport_id:4\n";
+        assert_eq!(usb_in_listing(listing, "CABLE"), Some(true));
+        assert_eq!(usb_in_listing(listing, "HUB"), Some(true));
+        assert_eq!(usb_in_listing(listing, "10.0.0.5:5555"), Some(false));
     }
 }
